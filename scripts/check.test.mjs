@@ -92,10 +92,16 @@ test('fixture: Unicode Tag block character', async () => {
 
 test('other invisible characters fail; a plain emoji passes', async () => {
   const root = makeRoot();
-  const chars = ['\u00AD', '\u180E', '\u2062', '\uFE0F', '\u{E0101}'];
-  write(root, 'README.md', ['# Notes', ...chars.map((c) => 'a' + c + 'b'), 'ok \u{1F600}'].join('\n'));
+  // The first five were listed by hand before; the rest come from \p{Cf} and Default_Ignorable_Code_Point.
+  const codes = ['00AD', '180E', '2062', 'FE0F', 'E0101', '200D', '034F', '115F', '180B', 'FFF9', '1D173'];
+  write(root, 'README.md', ['# Notes', ...codes.map((c) => 'a' + String.fromCodePoint(parseInt(c, 16)) + 'b'), 'ok \u{1F600}'].join('\n'));
+  const grok = join(root, '.grok-plugin/plugin.json');
+  writeFileSync(grok, readFileSync(grok, 'utf8').replace('"version"', '"keywords": ["x\u200By"],\n  "version"'));
   const r = await check({ root, fetch: fakeFetch() });
-  assert.deepEqual(r.errors, ['00AD', '180E', '2062', 'FE0F', 'E0101'].map((c, i) => 'README.md:' + (i + 2) + ': hidden character U+' + c + ' (invisible or bidi)'));
+  assert.deepEqual(r.errors, [
+    ...codes.map((c, i) => 'README.md:' + (i + 2) + ': hidden character U+' + c + ' (invisible or bidi)'),
+    '.grok-plugin/plugin.json:3: hidden character U+200B (invisible or bidi)',
+  ]);
 });
 
 test('symlinks fail, and a symlinked skill folder is not read', async () => {

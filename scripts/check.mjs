@@ -57,17 +57,18 @@ const PLUGIN_PARTS = [
 // The same parts declared inline in a manifest. mcpServers may only name the UniLink server.
 const PLUGIN_PART_KEYS = ['hooks', 'commands', 'agents', 'outputStyles', 'lspServers'];
 const MCP_URL = 'https://unilink.us/mcp';
-// Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
-// Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
-const HIDDEN =
-  /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF\uFE00-\uFE0F\u061C\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+// Invisible characters a model still reads: every format character (Cf: zero-width, BOM, soft
+// hyphen, invisible operators, bidi controls, Tag block) and every Default_Ignorable_Code_Point
+// (variation selectors, fillers, combining grapheme joiner). No exceptions: an emoji ZWJ sequence
+// or a VS16 emoji fails too; plain emoji pass.
+const HIDDEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
 
 const posix = (p) => p.split(sep).join('/');
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 const read = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
-// Markdown files to lint (fixtures excluded), and every regular file and symlink (fixtures included).
-function walk(root, dir = root, out = { markdown: [], files: [], symlinks: [] }, inFixtures = false) {
+// Markdown and JSON files to lint (fixtures excluded), and every regular file and symlink (fixtures included).
+function walk(root, dir = root, out = { markdown: [], json: [], files: [], symlinks: [] }, inFixtures = false) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     const rel = posix(relative(root, full));
@@ -77,6 +78,7 @@ function walk(root, dir = root, out = { markdown: [], files: [], symlinks: [] },
     } else {
       out.files.push(rel);
       if (entry.name.endsWith('.md') && !inFixtures) out.markdown.push(rel);
+      if (entry.name.endsWith('.json') && !inFixtures) out.json.push(rel);
     }
   }
   return out;
@@ -427,9 +429,10 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
     }
   }
 
-  // Every Markdown file: hidden characters, HTML comments, links.
+  // Every Markdown and JSON file: hidden characters; Markdown also: HTML comments, links.
   const urls = new Map(); // url -> [file:line]
-  for (const rel of tree.markdown) {
+  for (const rel of [...tree.markdown, ...tree.json]) {
+    const markdown = rel.endsWith('.md');
     const text = read(join(root, rel));
     text.split('\n').forEach((l, i) => {
       const hidden = HIDDEN.exec(l);
@@ -437,8 +440,9 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
         const code = hidden[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
         err(rel, i + 1, `hidden character U+${code} (invisible or bidi)`);
       }
-      if (l.includes('<!--')) err(rel, i + 1, 'HTML comment "<!--" is not allowed in Markdown');
+      if (markdown && l.includes('<!--')) err(rel, i + 1, 'HTML comment "<!--" is not allowed in Markdown');
     });
+    if (!markdown) continue;
     for (const { target, line } of extractLinks(text)) {
       if (/^https:\/\//i.test(target)) {
         let host;
