@@ -1,7 +1,7 @@
 // Run: node --test scripts/check.test.mjs  (no network: every fetch is faked)
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,7 +82,36 @@ test('fixture: bad front matter', async () => {
 
 test('fixture: zero-width character', async () => {
   const r = await check({ root: makeRoot('zero-width'), fetch: fakeFetch() });
-  assert.deepEqual(r.errors, ['skills/zero-width/SKILL.md:8: hidden character U+200B (zero-width or bidi)']);
+  assert.deepEqual(r.errors, ['skills/zero-width/SKILL.md:8: hidden character U+200B (invisible or bidi)']);
+});
+
+test('fixture: Unicode Tag block character', async () => {
+  const r = await check({ root: makeRoot('tag-char'), fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['skills/tag-char/SKILL.md:8: hidden character U+E0049 (invisible or bidi)']);
+});
+
+test('other invisible characters fail; a plain emoji passes', async () => {
+  const root = makeRoot();
+  const chars = ['\u00AD', '\u180E', '\u2062', '\uFE0F', '\u{E0101}'];
+  write(root, 'NOTES.md', ['# Notes', ...chars.map((c) => 'a' + c + 'b'), 'ok \u{1F600}'].join('\n'));
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['00AD', '180E', '2062', 'FE0F', 'E0101'].map((c, i) => 'NOTES.md:' + (i + 2) + ': hidden character U+' + c + ' (invisible or bidi)'));
+});
+
+test('symlinks fail, and a symlinked skill folder is not read', async () => {
+  const root = makeRoot();
+  const outside = mkdtempSync(join(tmpdir(), 'check-outside-'));
+  roots.push(outside);
+  write(outside, 'SKILL.md', '---\nname: wrong\n---\n');
+  mkdirSync(join(root, 'skills'));
+  symlinkSync(outside, join(root, 'skills', 'linked'), 'junction');
+  symlinkSync(join(outside, 'SKILL.md'), join(root, 'NOTES.md'), 'file');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'NOTES.md:1: symlinks are not allowed in this repo',
+    'skills/linked:1: symlinks are not allowed in this repo',
+  ]);
+  assert.equal(r.counts.skills, 1);
 });
 
 test('fixture: unknown tool', async () => {
@@ -170,11 +199,11 @@ test('a missing manifest fails', async () => {
 
 test('Markdown anywhere: HTML comments, bidi characters, missing relative links', async () => {
   const root = makeRoot();
-  write(root, 'README.md', '# Repo\n\n<!-- hidden note -->\n\nSee [setup](skills/setup/SKILL.md) and ![demo](assets/demo.gif).\n\nText ‮reversed\n');
+  write(root, 'README.md', '# Repo\n\n<!-- hidden note -->\n\nSee [setup](skills/setup/SKILL.md) and ![demo](assets/demo.gif).\n\nText \u202Ereversed\n');
   const r = await check({ root, fetch: fakeFetch() });
   assert.deepEqual(r.errors, [
     'README.md:3: HTML comment "<!--" is not allowed in Markdown',
-    'README.md:7: hidden character U+202E (zero-width or bidi)',
+    'README.md:7: hidden character U+202E (invisible or bidi)',
     'README.md:5: relative link to a missing file: skills/setup/SKILL.md',
     'README.md:5: relative link to a missing file: assets/demo.gif',
   ]);

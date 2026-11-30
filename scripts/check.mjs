@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 export const CATALOG_URL = 'https://unil.ink/catalog.json';
 export const MANIFESTS = [
@@ -19,24 +20,39 @@ const SKIP_DIRS = new Set(['.git', 'node_modules']);
 const SKIP_PATHS = new Set(['scripts/fixtures']);
 const MAX_DESCRIPTION = 1024;
 const TOOLS_HEADING = '## UniLink tools used';
-// Zero-width characters and the BOM, then bidi controls.
-const HIDDEN = /[​‌‍⁠﻿‎‏؜‪-‮⁦-⁩]/;
+// Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
+// Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
+const HIDDEN =
+  /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF\uFE00-\uFE0F\u061C\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 
 const posix = (p) => p.split(sep).join('/');
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 const read = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
-function walkMarkdown(root, dir = root, out = []) {
+// Markdown files to lint (fixtures excluded) and every symlink in the tree (fixtures included).
+function walk(root, dir = root, out = { markdown: [], symlinks: [] }, inFixtures = false) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     const rel = posix(relative(root, full));
-    if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(rel)) walkMarkdown(root, full, out);
-    } else if (entry.name.endsWith('.md')) {
-      out.push(rel);
+    if (entry.isSymbolicLink()) out.symlinks.push(rel);
+    else if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) walk(root, full, out, inFixtures || SKIP_PATHS.has(rel));
+    } else if (entry.name.endsWith('.md') && !inFixtures) {
+      out.markdown.push(rel);
     }
   }
-  return out.sort();
+  return out;
+}
+
+// Symlinks recorded in the git index (mode 120000): a checkout with core.symlinks=false
+// turns them into plain files, so the file walk alone would miss them.
+function gitSymlinks(root) {
+  try {
+    const out = execFileSync('git', ['ls-files', '-s', '-z'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.split('\t')[1]);
+  } catch {
+    return []; // not a git checkout (the tests' temp roots)
+  }
 }
 
 // Minimal front matter reader: `key: value`, quoted values and `>`/`|` block scalars.
@@ -212,13 +228,23 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
     }
   }
 
-  // Skills.
+  // Symlinks: release.yml zips skills/, and a link there could pull runner files into a release.
+  const tree = walk(root);
+  for (const rel of [...new Set([...tree.symlinks, ...gitSymlinks(root)])].sort()) {
+    err(rel, 1, 'symlinks are not allowed in this repo');
+  }
+
+  // Skills. A symlinked folder counts as a skill, is reported above, and is not read.
   const skillsDir = join(root, 'skills');
   const skillNames = existsSync(skillsDir)
-    ? readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+    ? readdirSync(skillsDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() || d.isSymbolicLink())
+        .map((d) => d.name)
+        .sort()
     : [];
   const toolRefs = [];
   for (const name of skillNames) {
+    if (tree.symlinks.includes(`skills/${name}`)) continue;
     const rel = `skills/${name}/SKILL.md`;
     const full = join(root, rel);
     if (!existsSync(full)) {
@@ -273,13 +299,13 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
 
   // Every Markdown file: hidden characters, HTML comments, links.
   const urls = new Map(); // url -> [file:line]
-  for (const rel of walkMarkdown(root)) {
+  for (const rel of tree.markdown) {
     const text = read(join(root, rel));
     text.split('\n').forEach((l, i) => {
       const hidden = HIDDEN.exec(l);
       if (hidden) {
         const code = hidden[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
-        err(rel, i + 1, `hidden character U+${code} (zero-width or bidi)`);
+        err(rel, i + 1, `hidden character U+${code} (invisible or bidi)`);
       }
       if (l.includes('<!--')) err(rel, i + 1, 'HTML comment "<!--" is not allowed in Markdown');
     });

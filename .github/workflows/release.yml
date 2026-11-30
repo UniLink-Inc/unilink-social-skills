@@ -16,13 +16,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse symlinks
+        # A link under skills/ would let zip pull runner files into a public release asset.
+        run: |
+          links="$(git ls-files -s | grep '^120000' || true; find . -path ./.git -prune -o -type l -print)"
+          if [ -n "$links" ]; then
+            echo "::error::symlinks are not allowed in a release:"
+            echo "$links"
+            exit 1
+          fi
       - name: Zip each skill
         run: |
           mkdir dist
           cd skills
           for dir in */; do
             name="${dir%/}"
-            zip -r -X "../dist/${name}.zip" "$name"
+            if [ -L "$name" ]; then echo "::error::skills/$name is a symlink"; exit 1; fi
+            zip -r -X -y -- "../dist/${name}.zip" "$name"
           done
           ls -l ../dist
       - name: Create the release
