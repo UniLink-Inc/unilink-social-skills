@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 
 export const CATALOG_URL = 'https://unil.ink/catalog.json';
 export const MANIFESTS = [
@@ -54,14 +55,49 @@ const PLUGIN_PARTS = [
   [/^\.lsp\.json$/, '.lsp.json'],
   [/^settings[^/]*\.json$/, 'settings*.json'],
 ];
-// The same parts declared inline in a manifest. mcpServers may only name the UniLink server.
+// The same parts declared inline in a manifest: named in the error. mcpServers may only name the UniLink server.
 const PLUGIN_PART_KEYS = ['hooks', 'commands', 'agents', 'outputStyles', 'lspServers'];
 const MCP_URL = 'https://unilink.us/mcp';
+// Every key a manifest may carry, per file, built from the six files on 2026-11-30. `a.b` is key b
+// inside object a, `plugins[].x` is key x of each marketplace entry, and mcpServers is checked
+// whole below. Anything else fails, so a new key is added here, in review.
+const MANIFEST_KEYS = {
+  '.claude-plugin/plugin.json': [
+    'name', 'displayName', 'version', 'description', 'author.name', 'author.url', 'homepage',
+    'privacyPolicyUrl', 'license', 'keywords', 'skills', 'mcpServers',
+  ],
+  '.claude-plugin/marketplace.json': [
+    'name', 'owner.name', 'owner.url', 'description',
+    'plugins[].name', 'plugins[].source', 'plugins[].description', 'plugins[].category', 'plugins[].keywords',
+  ],
+  '.codex-plugin/plugin.json': [
+    'name', 'version', 'description', 'author.name', 'author.url', 'homepage', 'repository', 'license',
+    'keywords', 'skills', 'interface.displayName', 'interface.shortDescription', 'interface.developerName',
+    'interface.category', 'interface.websiteURL', 'interface.privacyPolicyURL', 'interface.logo',
+  ],
+  '.agents/plugins/marketplace.json': [
+    'name', 'interface.displayName', 'plugins[].name', 'plugins[].source.source', 'plugins[].source.path',
+    'plugins[].policy.installation', 'plugins[].policy.authentication', 'plugins[].category',
+  ],
+  '.cursor-plugin/plugin.json': [
+    'name', 'displayName', 'version', 'description', 'author.name', 'author.url', 'homepage', 'repository',
+    'license', 'logo', 'keywords', 'skills', 'mcpServers',
+  ],
+  '.grok-plugin/plugin.json': ['name', 'version', 'description', 'author.name', 'author.url', 'homepage', 'license', 'keywords', 'skills'],
+};
+// A marketplace lists exactly one plugin: this repo's root, in that marketplace's own syntax.
+const ROOT_SOURCE = {
+  '.claude-plugin/marketplace.json': './',
+  '.agents/plugins/marketplace.json': { source: 'local', path: './' },
+};
+// Every plugin manifest names this skills folder, and only this one.
+const SKILLS_DIR = './skills/';
 // Invisible characters a model still reads: every format character (Cf: zero-width, BOM, soft
 // hyphen, invisible operators, bidi controls, Tag block) and every Default_Ignorable_Code_Point
 // (variation selectors, fillers, combining grapheme joiner). No exceptions: an emoji ZWJ sequence
 // or a VS16 emoji fails too; plain emoji pass.
-const HIDDEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+// U+0085 (NEL) is a control character, not Cf, but some YAML readers take it as a line break.
+const HIDDEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u0085]/u;
 
 const posix = (p) => p.split(sep).join('/');
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
@@ -121,6 +157,10 @@ export function parseFrontMatter(text) {
   const fields = {};
   const keys = [];
   const problems = [];
+  // YAML readers disagree on tab indentation, so a tab-indented line could be a key to one of them.
+  for (let i = 1; i < end; i++) {
+    if (lines[i].startsWith('\t')) problems.push({ line: i + 1, msg: 'tab at the start of a front matter line' });
+  }
   for (let i = 1; i < end; i++) {
     const line = i + 1;
     // Blank lines, comments and indented continuation lines are not top-level keys.
@@ -231,6 +271,25 @@ function keyLine(text, key, from = 0) {
   return i === -1 ? 1 : lineAt(text, i);
 }
 
+// Every key path in a manifest, written as in MANIFEST_KEYS. An array of scalars is one path;
+// objects inside an array are walked as `key[].x`, and a scalar beside them is `key[]`.
+function keyPaths(value, prefix = '') {
+  const out = new Set();
+  for (const [k, v] of Object.entries(value)) {
+    const path = prefix + k;
+    const items = Array.isArray(v) ? v : [v];
+    if (path === 'mcpServers' || !items.some((x) => x && typeof x === 'object')) {
+      out.add(path);
+      continue;
+    }
+    for (const item of items) {
+      if (item && typeof item === 'object') for (const p of keyPaths(item, Array.isArray(v) ? `${path}[].` : `${path}.`)) out.add(p);
+      else out.add(`${path}[]`);
+    }
+  }
+  return [...out];
+}
+
 function manifestFields(path, text, json) {
   const fields = {};
   let obj = json;
@@ -293,11 +352,31 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
       err(path, jsonErrorLine(text, e), `manifest is not valid JSON: ${e.message}`);
       continue;
     }
+    if (!json || typeof json !== 'object' || Array.isArray(json)) {
+      err(path, 1, 'manifest is not a JSON object');
+      continue;
+    }
+    // Keys: only what MANIFEST_KEYS lists for this file.
+    const pluginsAt = Math.max(0, text.indexOf('"plugins"'));
+    for (const keyPath of keyPaths(json).filter((p) => !MANIFEST_KEYS[path].includes(p))) {
+      const top = keyPath.replace(/^plugins\[\]\./, '').split(/[.[]/)[0];
+      const line = keyLine(text, keyPath.split('.').pop().replace('[]', ''), keyPath.startsWith('plugins[]') ? pluginsAt : 0);
+      if (PLUGIN_PART_KEYS.includes(top)) err(path, line, `"${top}" declares an executable plugin part; not allowed in this repo`);
+      else err(path, line, `manifest key "${keyPath}" is not allowed (MANIFEST_KEYS in scripts/check.mjs)`);
+    }
+    // Values that decide what gets installed: the plugin source and the skills folder.
+    if (path in ROOT_SOURCE) {
+      const want = JSON.stringify(ROOT_SOURCE[path]);
+      if (!Array.isArray(json.plugins) || json.plugins.length !== 1) {
+        err(path, keyLine(text, 'plugins'), 'a marketplace here lists exactly one plugin, this repo');
+      } else if (!isDeepStrictEqual(json.plugins[0]?.source, ROOT_SOURCE[path])) {
+        err(path, keyLine(text, 'source', pluginsAt), `plugin source must be ${want} (this repo's root)`);
+      }
+    } else if (json.skills !== SKILLS_DIR) {
+      err(path, keyLine(text, 'skills'), `"skills" must be "${SKILLS_DIR}"`);
+    }
     const plugins = path.endsWith('marketplace.json') ? (Array.isArray(json.plugins) ? json.plugins : []) : [json];
     for (const plugin of plugins.filter((p) => p && typeof p === 'object')) {
-      for (const key of PLUGIN_PART_KEYS.filter((k) => k in plugin)) {
-        err(path, keyLine(text, key), `"${key}" declares an executable plugin part; not allowed in this repo`);
-      }
       if ('mcpServers' in plugin) {
         const servers = plugin.mcpServers;
         const onlyUniLink =

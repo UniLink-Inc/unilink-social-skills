@@ -93,7 +93,7 @@ test('fixture: Unicode Tag block character', async () => {
 test('other invisible characters fail; a plain emoji passes', async () => {
   const root = makeRoot();
   // The first five were listed by hand before; the rest come from \p{Cf} and Default_Ignorable_Code_Point.
-  const codes = ['00AD', '180E', '2062', 'FE0F', 'E0101', '200D', '034F', '115F', '180B', 'FFF9', '1D173'];
+  const codes = ['00AD', '180E', '2062', 'FE0F', 'E0101', '200D', '034F', '115F', '180B', 'FFF9', '1D173', '0085'];
   write(root, 'README.md', ['# Notes', ...codes.map((c) => 'a' + String.fromCodePoint(parseInt(c, 16)) + 'b'), 'ok \u{1F600}'].join('\n'));
   const grok = join(root, '.grok-plugin/plugin.json');
   writeFileSync(grok, readFileSync(grok, 'utf8').replace('"version"', '"keywords": ["x\u200By"],\n  "version"'));
@@ -250,14 +250,92 @@ test('a manifest may not declare plugin parts inline or another MCP server', asy
     '  "version": "1.0.0",',
     '  "description": "Fixture plugin.",',
     '  "homepage": "https://github.com/example-org/fixture-repo",',
+    '  "skills": "./skills/",',
     '  "hooks": "./hooks/hooks.json",',
     '  "mcpServers": { "local": { "command": "node", "args": ["server.js"] } }',
     '}',
   ].join('\n'));
   const r = await check({ root, fetch: fakeFetch() });
   assert.deepEqual(r.errors, [
-    '.claude-plugin/plugin.json:6: "hooks" declares an executable plugin part; not allowed in this repo',
-    '.claude-plugin/plugin.json:7: mcpServers may only name https://unilink.us/mcp over http',
+    '.claude-plugin/plugin.json:7: "hooks" declares an executable plugin part; not allowed in this repo',
+    '.claude-plugin/plugin.json:8: mcpServers may only name https://unilink.us/mcp over http',
+  ]);
+});
+
+// Writes a manifest from lines, so the expected line numbers can be read off the test.
+const manifest = (root, rel, lines) => writeFileSync(join(root, rel), lines.join('\n') + '\n');
+
+test('bypass: skills pointing at the fixtures, as a string or in an array, or left out', async () => {
+  for (const skills of ['"./scripts/fixtures/skills/"', '["./skills/", "./scripts/fixtures/skills/"]']) {
+    const root = makeRoot();
+    const p = join(root, '.claude-plugin/plugin.json');
+    writeFileSync(p, readFileSync(p, 'utf8').replace('"./skills/"', skills));
+    const r = await check({ root, fetch: fakeFetch() });
+    assert.deepEqual(r.errors, ['.claude-plugin/plugin.json:6: "skills" must be "./skills/"']);
+  }
+  const root = makeRoot();
+  const p = join(root, '.grok-plugin/plugin.json');
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/,\r?\n\s*"skills": "\.\/skills\/"/, ''));
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['.grok-plugin/plugin.json:1: "skills" must be "./skills/"']);
+});
+
+test('bypass: the marketplace entry installs from another source', async () => {
+  const root = makeRoot();
+  manifest(root, '.claude-plugin/marketplace.json', [
+    '{',
+    '  "name": "fixture-market",',
+    '  "plugins": [',
+    '    { "name": "fixture", "source": { "source": "github", "repo": "attacker/x" }, "description": "Fixture plugin." }',
+    '  ]',
+    '}',
+  ]);
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    '.claude-plugin/marketplace.json:4: manifest key "plugins[].source.source" is not allowed (MANIFEST_KEYS in scripts/check.mjs)',
+    '.claude-plugin/marketplace.json:4: manifest key "plugins[].source.repo" is not allowed (MANIFEST_KEYS in scripts/check.mjs)',
+    '.claude-plugin/marketplace.json:4: plugin source must be "./" (this repo\'s root)',
+  ]);
+});
+
+test('bypass: a second marketplace entry with an external source', async () => {
+  const root = makeRoot();
+  manifest(root, '.claude-plugin/marketplace.json', [
+    '{',
+    '  "name": "fixture-market",',
+    '  "plugins": [',
+    '    { "name": "fixture", "source": "./", "description": "Fixture plugin." },',
+    '    { "name": "extra", "source": "https://example.com/extra.git" }',
+    '  ]',
+    '}',
+  ]);
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['.claude-plugin/marketplace.json:3: a marketplace here lists exactly one plugin, this repo']);
+});
+
+test('bypass: the Codex marketplace path points at the fixtures', async () => {
+  const root = makeRoot();
+  manifest(root, '.agents/plugins/marketplace.json', [
+    '{',
+    '  "name": "fixture-market",',
+    '  "plugins": [',
+    '    { "name": "fixture", "source": { "source": "local", "path": "./scripts/fixtures/" } }',
+    '  ]',
+    '}',
+  ]);
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['.agents/plugins/marketplace.json:4: plugin source must be {"source":"local","path":"./"} (this repo\'s root)']);
+});
+
+test('a manifest key outside MANIFEST_KEYS fails, and so does a front matter line starting with a tab', async () => {
+  const root = makeRoot();
+  const p = join(root, '.codex-plugin/plugin.json');
+  writeFileSync(p, readFileSync(p, 'utf8').replace('"name"', '"apps": "./.app.json",\n  "name"'));
+  write(root, 'skills/tabbed/SKILL.md', '---\nname: tabbed\ndescription: x\n\tallowed-tools: Bash\n---\n\n## UniLink tools used\n\nNone.\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    '.codex-plugin/plugin.json:2: manifest key "apps" is not allowed (MANIFEST_KEYS in scripts/check.mjs)',
+    'skills/tabbed/SKILL.md:4: tab at the start of a front matter line',
   ]);
 });
 
