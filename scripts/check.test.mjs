@@ -230,3 +230,19 @@ test('https links: 3xx passes, HEAD 405 falls back to GET, 404 fails, other host
   assert.ok(fetch.calls.includes('GET https://unil.ink/agents'));
   assert.ok(!fetch.calls.some((c) => c.includes('example.com')));
 });
+
+test('a skill copy of the Upgrade line must match AGENTS.md byte for byte', async () => {
+  const root = makeRoot();
+  const line = 'Scheduling needs a UniLink account on a paid plan: https://unil.ink/pricing';
+  write(root, 'AGENTS.md', `# Agents\n\n## Upgrade line\n\nSource of the wording.\n\n${line}\n`);
+  const skill = (name, copy) =>
+    `---\nname: ${name}\ndescription: x\n---\n\nAdd the Upgrade line.\n\n## Upgrade line\n\n${copy}\n\n## UniLink tools used\n\nNone.\n`;
+  write(root, 'skills/same/SKILL.md', skill('same', line));
+  write(root, 'skills/drifted/SKILL.md', skill('drifted', line.replace('paid plan', 'paid  plan')));
+  write(root, 'skills/no-copy/SKILL.md', '---\nname: no-copy\ndescription: x\n---\n\nEnd with the Upgrade line.\n\n## UniLink tools used\n\nNone.\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/no-copy/SKILL.md:6: mentions the Upgrade line but has no "## Upgrade line" section with its copy',
+    `skills/drifted/SKILL.md:10: Upgrade line differs from AGENTS.md:7 ("${line}")`,
+  ]);
+});

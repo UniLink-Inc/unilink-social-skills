@@ -20,6 +20,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules']);
 const SKIP_PATHS = new Set(['scripts/fixtures']);
 const MAX_DESCRIPTION = 1024;
 const TOOLS_HEADING = '## UniLink tools used';
+const UPGRADE_HEADING = '## Upgrade line';
 // Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
 // Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
 const HIDDEN =
@@ -93,6 +94,18 @@ export function parseTools(text) {
   }
   if (!tools.length && !saidNone) return { empty: true, line: start + 1 };
   return { tools };
+}
+
+// The Upgrade line: the first line with an https URL under `## Upgrade line`.
+// null when there is no such heading; { line } without value when the section has no URL line.
+export function findUpgradeLine(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.trim() === UPGRADE_HEADING);
+  if (start === -1) return null;
+  for (let i = start + 1; i < lines.length && !/^#{1,2} /.test(lines[i]); i++) {
+    if (lines[i].includes('https://')) return { value: lines[i], line: i + 1 };
+  }
+  return { line: start + 1 };
 }
 
 // Blank out fenced blocks and inline code so URLs shown as code are not checked as links.
@@ -243,6 +256,7 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
         .sort()
     : [];
   const toolRefs = [];
+  const upgradeCopies = [];
   for (const name of skillNames) {
     if (tree.symlinks.includes(`skills/${name}`)) continue;
     const rel = `skills/${name}/SKILL.md`;
@@ -268,6 +282,25 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
     if (tools.missing) err(rel, tools.line, `no "${TOOLS_HEADING}" section`);
     else if (tools.empty) err(rel, tools.line, `"${TOOLS_HEADING}" lists no tools and does not say "None."`);
     else for (const t of tools.tools) toolRefs.push({ ...t, file: rel });
+    // An installed skill cannot read AGENTS.md, so a skill that uses the Upgrade line carries a copy.
+    const upgrade = findUpgradeLine(text);
+    if (upgrade) upgradeCopies.push({ ...upgrade, file: rel });
+    else if (text.includes('Upgrade line')) {
+      err(rel, lineAt(text, text.indexOf('Upgrade line')), `mentions the Upgrade line but has no "${UPGRADE_HEADING}" section with its copy`);
+    }
+  }
+
+  // Every skill copy of the Upgrade line must equal the line in AGENTS.md byte for byte.
+  if (upgradeCopies.length) {
+    const agents = join(root, 'AGENTS.md');
+    const source = existsSync(agents) ? findUpgradeLine(read(agents)) : null;
+    if (!source || source.value === undefined) err('AGENTS.md', source ? source.line : 1, `no Upgrade line under "${UPGRADE_HEADING}"`);
+    else {
+      for (const c of upgradeCopies) {
+        if (c.value === undefined) err(c.file, c.line, `no Upgrade line under "${UPGRADE_HEADING}"`);
+        else if (c.value !== source.value) err(c.file, c.line, `Upgrade line differs from AGENTS.md:${source.line} ("${source.value}")`);
+      }
+    }
   }
 
   // Tools against the live catalog (fetched only when a skill lists a tool).

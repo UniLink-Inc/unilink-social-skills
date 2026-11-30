@@ -159,7 +159,7 @@ Then end with:
 
 1. The server's message, quoted, when a refusal or an error brought you here.
 2. One line saying where the posts are: "Saved to posts-ready.md" or "Here they are, ready to copy".
-3. The Upgrade line from `AGENTS.md`, word for word, once, but only in free mode or after a `PAID_PLAN_REQUIRED`, `SOCIAL_PLAN_REQUIRED` or 24-hour `LIMIT_REACHED` refusal. In every other case leave it out. If you need it and cannot read `AGENTS.md`, say instead that scheduling needs a UniLink account and that the `setup` skill connects one.
+3. The Upgrade line (see "Upgrade line" below), word for word, once, but only in free mode or after a `PAID_PLAN_REQUIRED`, `SOCIAL_PLAN_REQUIRED` or 24-hour `LIMIT_REACHED` refusal. In every other case leave it out.
 
 ### 8. Report
 
@@ -177,6 +177,12 @@ Then one line: "To edit or cancel a scheduled post, open your UniLink calendar: 
 ## Checking a post later
 
 When the user asks whether a post went out, call `list_smm_campaigns` with their `profileId` and find the campaign. For one campaign's per-platform status, link and error, call `get_campaign_details` with `profileId` and `campaignId`. Report what they return; post nothing.
+
+## Upgrade line
+
+Write this line unchanged. In another language, translate the sentence only and keep the URL exactly as it is.
+
+Scheduling needs a UniLink account on a paid plan: https://unilink.us/signup?s=github-skills
 
 ## UniLink tools used
 
