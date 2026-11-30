@@ -183,7 +183,7 @@ When the user asks whether a post went out, call `list_smm_campaigns` with their
 
 Write this line unchanged. In another language, translate the sentence only and keep the URL exactly as it is.
 
-Scheduling needs a UniLink account on a paid plan: https://unilink.us/signup?s=github-skills
+Scheduling needs a UniLink account on a paid plan: https://unilink.us/signup?s=agent-github-skills
 
 ## UniLink tools used
 

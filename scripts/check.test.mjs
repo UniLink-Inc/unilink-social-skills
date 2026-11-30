@@ -363,14 +363,14 @@ test('https links: 3xx passes, HEAD 405 falls back to GET, 404 fails, other host
   const root = makeRoot();
   write(root, 'README.md', [
     '# Links',
-    'https://unilink.us/signup?s=github-skills',
+    'https://unilink.us/signup?s=agent-github-skills',
     '[head refused](https://unil.ink/agents)',
     '<https://github.com/example-org/gone>',
     'https://example.com/not-ours',
   ].join('\n'));
   const fetch = fakeFetch({
     statuses: {
-      'https://unilink.us/signup?s=github-skills': 302,
+      'https://unilink.us/signup?s=agent-github-skills': 302,
       'HEAD https://unil.ink/agents': 405,
       'https://github.com/example-org/gone': 404,
     },

@@ -83,7 +83,7 @@ Done when the user says the sign-in finished, or the client is in free mode.
 
 1. Call `get_account_info`. It lists the account's profiles as `[ID: n] @username`.
    - The call fails or asks for authentication: the sign-in did not finish. Repeat the sign-in item for this client once, then check again. If it fails a second time, quote the error and stop.
-   - No profiles: the account has no UniLink page yet. Give the link `https://unilink.us/signup?s=github-skills`, explain free mode as above, and stop.
+   - No profiles: the account has no UniLink page yet. Give the link `https://unilink.us/signup?s=agent-github-skills`, explain free mode as above, and stop.
    - One profile: use it.
    - Several profiles: list them and ask which one the user posts from.
 2. Call `smm_list_connected_accounts` with that `profileId`.

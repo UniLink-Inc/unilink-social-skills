@@ -100,7 +100,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 
 ## What needs UniLink
 
-Only scheduling and publishing. The `schedule` skill is the one skill that calls UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=github-skills).
+Only scheduling and publishing. The `schedule` skill is the one skill that calls UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=agent-github-skills).
 
 The other skills work without an account. If you aren't connected, or UniLink refuses because of your plan or a limit, `schedule` saves your posts to `posts-ready.md` (or gives you a block to copy) and tells you why.
 
