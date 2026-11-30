@@ -21,6 +21,8 @@ const SKIP_PATHS = new Set(['scripts/fixtures']);
 const MAX_DESCRIPTION = 1024;
 const TOOLS_HEADING = '## UniLink tools used';
 const UPGRADE_HEADING = '## Upgrade line';
+// The only front matter keys a skill may set; anything else (allowed-tools, model, hooks...) fails.
+const FRONT_MATTER_KEYS = ['name', 'description'];
 // Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
 // Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
 const HIDDEN =
@@ -57,17 +59,31 @@ function gitSymlinks(root) {
 }
 
 // Minimal front matter reader: `key: value`, quoted values and `>`/`|` block scalars.
+// A key is read with its quotes and surrounding spaces stripped, so `"allowed-tools": x` and
+// `allowed-tools : x` both come out as allowed-tools. A top-level line it cannot read as one
+// pair (a flow mapping `{...}`, `? key`, `key:value`) goes to `problems`, never silently skipped.
 export function parseFrontMatter(text) {
   const lines = text.split('\n');
   if (lines[0] !== '---') return null;
   const end = lines.indexOf('---', 1);
   if (end === -1) return null;
   const fields = {};
+  const keys = [];
+  const problems = [];
   for (let i = 1; i < end; i++) {
-    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[i]);
-    if (!m) continue;
-    let value = m[2].trim();
     const line = i + 1;
+    // Blank lines, comments and indented continuation lines are not top-level keys.
+    if (lines[i].trim() === '' || lines[i].startsWith('#') || /^\s/.test(lines[i])) continue;
+    const m = /^(?:"([^"]*)"|'([^']*)'|([^"':{][^:]*?))[ \t]*:(?:[ \t]+(.*))?$/.exec(lines[i]);
+    if (!m || (m[4] || '').trim().startsWith('{')) {
+      problems.push({
+        line,
+        msg: lines[i].includes('{') ? 'flow mapping "{" is not allowed in front matter' : 'front matter line is not a "key: value" pair',
+      });
+      continue;
+    }
+    const key = (m[1] ?? m[2] ?? m[3]).trim();
+    let value = (m[4] || '').trim();
     if (/^[>|][+-]?$/.test(value)) {
       const parts = [];
       while (i + 1 < end && (/^\s/.test(lines[i + 1]) || lines[i + 1] === '')) parts.push(lines[++i].trim());
@@ -75,9 +91,10 @@ export function parseFrontMatter(text) {
     } else if (/^(['"]).*\1$/.test(value)) {
       value = value.slice(1, -1);
     }
-    fields[m[1]] = { value, line };
+    fields[key] = { value, line };
+    keys.push({ key, line });
   }
-  return fields;
+  return { fields, keys, problems };
 }
 
 // Tool names under `## UniLink tools used`, or [] when the body is "None.".
@@ -270,13 +287,21 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
     if (!fm) {
       err(rel, 1, 'front matter missing (the file must start with a --- block)');
     } else {
-      if (!fm.name) err(rel, 1, 'front matter has no name');
-      else if (fm.name.value !== name) err(rel, fm.name.line, `name "${fm.name.value}" does not match folder "${name}"`);
-      if (!fm.description || !fm.description.value) err(rel, 1, 'front matter has no description');
-      else if (fm.description.value.length > MAX_DESCRIPTION) {
-        err(rel, fm.description.line, `description is ${fm.description.value.length} characters (max ${MAX_DESCRIPTION})`);
+      const { fields: f } = fm;
+      const found = [...fm.problems];
+      if (!f.name) found.push({ line: 1, msg: 'front matter has no name' });
+      else if (f.name.value !== name) found.push({ line: f.name.line, msg: `name "${f.name.value}" does not match folder "${name}"` });
+      if (!f.description || !f.description.value) found.push({ line: 1, msg: 'front matter has no description' });
+      else if (f.description.value.length > MAX_DESCRIPTION) {
+        found.push({ line: f.description.line, msg: `description is ${f.description.value.length} characters (max ${MAX_DESCRIPTION})` });
       }
-      if (fm['allowed-tools']) err(rel, fm['allowed-tools'].line, 'allowed-tools is not allowed in front matter');
+      for (const { key, line } of fm.keys) {
+        if (key === 'allowed-tools') found.push({ line, msg: 'allowed-tools is not allowed in front matter' });
+        else if (!FRONT_MATTER_KEYS.includes(key)) {
+          found.push({ line, msg: `front matter key "${key}" is not allowed (only ${FRONT_MATTER_KEYS.join(', ')})` });
+        }
+      }
+      for (const p of found.sort((a, b) => a.line - b.line)) err(rel, p.line, p.msg);
     }
     const tools = parseTools(text);
     if (tools.missing) err(rel, tools.line, `no "${TOOLS_HEADING}" section`);

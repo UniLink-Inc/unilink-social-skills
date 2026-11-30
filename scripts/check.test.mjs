@@ -152,6 +152,36 @@ test('name must match the folder; long description and allowed-tools fail', asyn
   ]);
 });
 
+test('fixture: quoted or spaced allowed-tools keys and an unknown key fail', async () => {
+  const r = await check({ root: makeRoot('sneaky-keys'), fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/sneaky-keys/SKILL.md:4: allowed-tools is not allowed in front matter',
+    'skills/sneaky-keys/SKILL.md:5: allowed-tools is not allowed in front matter',
+    'skills/sneaky-keys/SKILL.md:6: allowed-tools is not allowed in front matter',
+    'skills/sneaky-keys/SKILL.md:7: front matter key "model" is not allowed (only name, description)',
+  ]);
+});
+
+test('fixture: front matter written as a flow mapping fails', async () => {
+  const r = await check({ root: makeRoot('flow-mapping'), fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/flow-mapping/SKILL.md:1: front matter has no name',
+    'skills/flow-mapping/SKILL.md:1: front matter has no description',
+    'skills/flow-mapping/SKILL.md:2: flow mapping "{" is not allowed in front matter',
+  ]);
+});
+
+test('a flow mapping value and a line that is not a pair fail', async () => {
+  const root = makeRoot();
+  write(root, 'skills/odd/SKILL.md', '---\nname: odd\ndescription: {allowed-tools: Bash}\n? allowed-tools\n---\n\n## UniLink tools used\n\nNone.\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/odd/SKILL.md:1: front matter has no description',
+    'skills/odd/SKILL.md:3: flow mapping "{" is not allowed in front matter',
+    'skills/odd/SKILL.md:4: front matter line is not a "key: value" pair',
+  ]);
+});
+
 test('a folded description is measured after folding', async () => {
   const root = makeRoot();
   const half = 'y'.repeat(600);
