@@ -20,7 +20,7 @@ Score one post against six weighted criteria, then name the three changes that w
 2. **Score each criterion** with a whole number from 0 to 10, using the anchors. Write a one-line note per criterion that points at the text.
 3. **Compute the overall score**: multiply each score by its weight, add them up, divide by the sum of the weights you scored, and round to one decimal.
 4. **Choose the top 3 fixes.** Rank possible fixes by weight × points the fix would recover. A post over the platform's length limit always gets that as fix 1, because the platform rejects it. A broken brief `Preference` is always among the three.
-5. **Write each fix**: the quote, copied exactly from the post so the user can find it; why it costs points; a rewrite of that line only. A rewrite uses facts from the post or the brief. Where it needs a fact the user has not given (a number, a result, a story), put a `[placeholder]` naming what goes there.
+5. **Write each fix**: the quote, copied exactly from the post so the user can find it; why it costs points; a rewrite of that line only. A rewrite uses facts from the post or the brief. Where it needs a fact the user has not given (a number, a result, a story), put a `[placeholder]` naming what goes there. Post-writer mode handles missing facts differently (see Grading only).
 6. **Return** the output format.
 
 The grade is done when every scored criterion has a number and a note, the overall score matches the arithmetic, and every quote appears word for word in the post.
@@ -37,6 +37,8 @@ Example with no brief: hook 4, specificity 6, one idea 8, platform fit 10, CTA 3
 | Voice match to `brand-brief.md` | 15% (skipped when there is no brief) |
 | Platform fit | 10% (skipped when the platform is unknown) |
 | CTA | 10% |
+
+Each criterion defines anchors for 9-10, 5-6 and 0-2. Scores of 3-4 and 7-8 fall between them.
 
 ### Hook (40%)
 
@@ -64,7 +66,7 @@ Try to state the post's point in one sentence.
 
 ### Voice match (15%)
 
-Compare with the brief's voice words, its customer and its `Preferences` list.
+Compare with the brief's `## Voice`, `## Customer` and `## Preferences` sections.
 
 - **9-10**: sounds like the voice words and follows every Preference.
 - **5-6**: neutral; it could be anyone's post.
@@ -94,11 +96,11 @@ Count length carefully. When the count is within 10% of the limit, say it is app
 | Slack | 40,000 | optional |
 | WordPress | no limit | optional |
 
-These are the limits UniLink checks posts against.
+These are the limits UniLink's post validation uses.
 
 ### CTA (10%)
 
-- **9-10**: one action, saying what to do and where; it matches the "one action" in the brief when there is one.
+- **9-10**: one action, saying what to do and where; it matches the brief's `## Main action` when there is one.
 - **5-6**: the action is implied, or two or three asks compete.
 - **0-2**: no action; the post ends without telling the reader what to do next.
 
@@ -112,7 +114,7 @@ Grade by the conventions of the post's language. Ukrainian and other languages k
 
 The output is the score, the table and the fixes. Each rewrite covers one quoted line, as a suggestion.
 
-One exception: when post-writer calls the grader inside its grade loop and asks for the revised post, apply the three fixes and return the full revised post below the grade.
+One exception: when post-writer calls the grader inside its grade loop and asks for the revised post, apply the three fixes and return the full revised post below the grade. That post may be scheduled next, so it never carries a `[placeholder]`: when a fix needs a fact the user has not given, skip that fix in the revised post and list it as a question for the user below it.
 
 ## Output format
 

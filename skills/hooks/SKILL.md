@@ -11,7 +11,7 @@ The hook is the first line of a post. Its one job is to get the right reader to 
 
 - **Material**: a topic, a draft, notes or an article. Required; ask for it if missing.
 - **Platform**: optional. It changes the length budget, not the category.
-- **Count**: how many hooks. Default 3. A batch holds at most 8, one per category; if asked for more, write 8 and say each one uses a different category.
+- **Count**: how many hooks. Default 3, at most 8, because each hook in a batch uses a different one of the 8 categories. If asked for more, write 8 and tell the user: "8 is the most in one batch, one per category."
 - **Brand brief**: `brand-brief.md` in the working folder (on claude.ai, the brief saved in the Project). Use its customer, voice words and `Preferences`. Without a brief, write in a plain, direct voice.
 
 ## Steps
