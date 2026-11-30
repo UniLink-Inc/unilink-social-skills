@@ -1,0 +1,20 @@
+{
+  "name": "unilink",
+  "version": "0.1.0",
+  "description": "Write, grade and repurpose social posts in your own AI agent for free, then schedule or publish them through your UniLink account. Sign in with UniLink; no API key needed.",
+  "author": {
+    "name": "UniLink",
+    "url": "https://unil.ink"
+  },
+  "homepage": "https://github.com/UniLink-Inc/unilink-social-skills",
+  "license": "MIT",
+  "keywords": [
+    "social-media",
+    "scheduling",
+    "content",
+    "mcp",
+    "claude-code",
+    "unilink"
+  ],
+  "skills": "./skills/"
+}
