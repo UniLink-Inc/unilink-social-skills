@@ -118,14 +118,15 @@ A failed call returns JSON with `errorCode`, `message` and `retryable`, and some
 
 - **`PAID_PLAN_REQUIRED` or `SOCIAL_PLAN_REQUIRED`:** the server refused before posting; this post was not sent. Stop sending. Quote the message, save this post and every post not yet sent to the fallback file (step 7), and add the Upgrade line.
 - **`LIMIT_REACHED`:** the server refused; this post was not sent.
-  - The message says to wait (too many posts in a minute, or another post still being published): wait 60 seconds, or `retryAfterSeconds` when given, and send the same post once more. If the same refusal comes back, stop sending: quote the message and save what remains to the fallback file.
+  - The message says to wait (too many posts in a minute, or another post still being published): if an earlier call timed out, follow the timeout case below instead. Otherwise wait 60 seconds, or `retryAfterSeconds` when given, and send the same post once more. If the same refusal comes back, stop sending: quote the message and save what remains to the fallback file.
   - The message names the 24-hour limit: stop sending, quote the message, save what remains to the fallback file, and add the Upgrade line.
 - **`NOT_CONNECTED`:** none of the post's platforms is connected, and this post was not sent. Give the link `https://unilink.us/social-planner/integrations` and go on with the next post. Keep this post back: at the end of the batch it is written to the fallback file (step 7) with the reason "not connected".
 - **`INVALID_ARGUMENT`:** nothing was sent. Show the message and the `field`, fix the post (for example a time in the past, a media URL that is not public https), and confirm that post again (step 4) before sending it.
 - **`NOT_FOUND`:** the profile or campaign is not on this account. Call `get_account_info` again and ask which profile to use. Another profile is a change to the batch: show the remaining posts again with the new profile (step 4) and send nothing until the user gives a new yes.
 - **`INTERNAL`, `UNAVAILABLE`, `BUSY`, `RATE_LIMITED`, a timeout or no answer:** the post may exist. Do not send it again. First call `list_smm_campaigns` with the `profileId` and `take` 5, and look for a campaign created in the last few minutes with this post's title (UniLink uses the opening of the text when no title was sent), platforms and time.
   - Found: report its ID and status (`get_campaign_details` gives the per-platform status) and continue with the next post.
-  - Not found: tell the user this post was not created and ask "Send it again? (yes / no)". Only a yes sends it again.
+  - Not found: tell the user this post is not found yet and ask "Send it again? (yes / no)". Only a yes sends it again.
+  - After a timeout, a `LIMIT_REACHED` saying another post is still being published means the timed-out call is still running. Do not send again. Wait 60 seconds, or `retryAfterSeconds` when given, and call `list_smm_campaigns` again. Found: handle it as above. Still not found: stop sending, quote the message and save what remains to the fallback file.
 - **Any other error** (`NOT_ALLOWED`, `LOAD_FAILED`, a code not listed here, or a protocol error instead of a tool result): do not retry. Stop sending and quote the message. In the report, mark this post with the error and tell the user to check the calendar link (step 8) before posting it by hand. Save the posts not yet sent to the fallback file (step 7).
 
 These are the only retries. Never retry any other way, and never retry more than once.
