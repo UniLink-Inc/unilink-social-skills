@@ -1,0 +1,6 @@
+{
+  "name": "fixture-market",
+  "plugins": [
+    { "name": "fixture", "source": { "source": "local", "path": "./" } }
+  ]
+}

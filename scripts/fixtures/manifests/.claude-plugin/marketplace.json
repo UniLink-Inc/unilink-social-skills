@@ -1,0 +1,7 @@
+{
+  "name": "fixture-market",
+  "description": "Marketplace text is not compared.",
+  "plugins": [
+    { "name": "fixture", "source": "./", "description": "Fixture plugin." }
+  ]
+}
