@@ -1,5 +1,6 @@
 {
   "name": "fixture",
   "version": "1.0.0",
-  "description": "Fixture plugin."
+  "description": "Fixture plugin.",
+  "skills": "./skills/"
 }
