@@ -68,7 +68,7 @@ Free mode is any session without the UniLink tools: the client cannot sign in to
 
 ## Upgrade line
 
-Skills quote this line word for word from here. This is the only place it is written, so a change here changes it everywhere. When you answer in another language, translate the sentence and keep the URL exactly as it is.
+Skills take this line from here unchanged. This is the only place it is written, so a change here changes it everywhere. In another language, translate the sentence only and keep the URL exactly as it is.
 
 Scheduling needs a UniLink account on a paid plan: https://unilink.us/signup?s=github-skills
 
