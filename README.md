@@ -4,7 +4,7 @@ Write, grade and repurpose social posts in your own AI agent, for free and with 
 
 Seven skills for Claude, Cursor, Codex, Grok and other agents. They are plain Markdown files, so installing them runs no code on your computer.
 
-![Demo](assets/demo.gif)
+![Claude Code writes an Instagram post, scores it, and with no UniLink account connected saves it to posts-ready.md instead of scheduling it, then shows the paid-plan signup link](assets/demo.gif)
 
 ## Quick start
 
