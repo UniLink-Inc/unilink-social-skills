@@ -23,6 +23,40 @@ const TOOLS_HEADING = '## UniLink tools used';
 const UPGRADE_HEADING = '## Upgrade line';
 // The only front matter keys a skill may set; anything else (allowed-tools, model, hooks...) fails.
 const FRONT_MATTER_KEYS = ['name', 'description'];
+// The plugin installs from the repo root (marketplace "source": "./"), so any tracked file could
+// become a plugin part. Every tracked path must match this list, built from what was tracked on
+// 2026-11-30; adding a new kind of file means adding it here, in review.
+const ALLOWED_PATHS = [
+  ...MANIFESTS,
+  ...MANIFESTS.map((m) => `scripts/fixtures/manifests/${m}`),
+  '.gitattributes',
+  '.gitignore',
+  '.github/CODEOWNERS',
+  '.github/workflows/check.yml',
+  '.github/workflows/release.yml',
+  'AGENTS.md',
+  'CLAUDE.md',
+  'GEMINI.md',
+  'LICENSE',
+  'README.md',
+  'scripts/check.mjs',
+  'scripts/check.test.mjs',
+  /^assets\/[\w.-]+\.(gif|png)$/,
+  /^(scripts\/fixtures\/)?skills\/[\w-]+\/[\w.-]+\.md$/,
+];
+// Parts Claude Code loads from a plugin root and runs or obeys: named in the error.
+const PLUGIN_PARTS = [
+  [/^hooks\//, 'hooks/'],
+  [/^commands\//, 'commands/'],
+  [/^agents\//, 'agents/'],
+  [/^output-styles\//, 'output-styles/'],
+  [/^\.mcp\.json$/, '.mcp.json'],
+  [/^\.lsp\.json$/, '.lsp.json'],
+  [/^settings[^/]*\.json$/, 'settings*.json'],
+];
+// The same parts declared inline in a manifest. mcpServers may only name the UniLink server.
+const PLUGIN_PART_KEYS = ['hooks', 'commands', 'agents', 'outputStyles', 'lspServers'];
+const MCP_URL = 'https://unilink.us/mcp';
 // Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
 // Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
 const HIDDEN =
@@ -32,16 +66,17 @@ const posix = (p) => p.split(sep).join('/');
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 const read = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
-// Markdown files to lint (fixtures excluded) and every symlink in the tree (fixtures included).
-function walk(root, dir = root, out = { markdown: [], symlinks: [] }, inFixtures = false) {
+// Markdown files to lint (fixtures excluded), and every regular file and symlink (fixtures included).
+function walk(root, dir = root, out = { markdown: [], files: [], symlinks: [] }, inFixtures = false) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     const rel = posix(relative(root, full));
     if (entry.isSymbolicLink()) out.symlinks.push(rel);
     else if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) walk(root, full, out, inFixtures || SKIP_PATHS.has(rel));
-    } else if (entry.name.endsWith('.md') && !inFixtures) {
-      out.markdown.push(rel);
+    } else {
+      out.files.push(rel);
+      if (entry.name.endsWith('.md') && !inFixtures) out.markdown.push(rel);
     }
   }
   return out;
@@ -55,6 +90,20 @@ function gitSymlinks(root) {
     return out.split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.split('\t')[1]);
   } catch {
     return []; // not a git checkout (the tests' temp roots)
+  }
+}
+
+// Tracked and untracked-but-not-ignored paths; the walked files when git is absent (the tests' temp roots).
+function repoPaths(root, tree) {
+  try {
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return [...new Set(out.split('\0').filter(Boolean))];
+  } catch {
+    return tree.files;
   }
 }
 
@@ -242,6 +291,21 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
       err(path, jsonErrorLine(text, e), `manifest is not valid JSON: ${e.message}`);
       continue;
     }
+    const plugins = path.endsWith('marketplace.json') ? (Array.isArray(json.plugins) ? json.plugins : []) : [json];
+    for (const plugin of plugins.filter((p) => p && typeof p === 'object')) {
+      for (const key of PLUGIN_PART_KEYS.filter((k) => k in plugin)) {
+        err(path, keyLine(text, key), `"${key}" declares an executable plugin part; not allowed in this repo`);
+      }
+      if ('mcpServers' in plugin) {
+        const servers = plugin.mcpServers;
+        const onlyUniLink =
+          servers && typeof servers === 'object' && !Array.isArray(servers) &&
+          Object.values(servers).every(
+            (s) => s && s.url === MCP_URL && Object.keys(s).every((k) => k === 'url' || (k === 'type' && s.type === 'http')),
+          );
+        if (!onlyUniLink) err(path, keyLine(text, 'mcpServers'), `mcpServers may only name ${MCP_URL} over http`);
+      }
+    }
     const fields = manifestFields(path, text, json);
     if (!fields || !fields.name) {
       err(path, 1, 'manifest has no plugin name');
@@ -262,6 +326,14 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
   const tree = walk(root);
   for (const rel of [...new Set([...tree.symlinks, ...gitSymlinks(root)])].sort()) {
     err(rel, 1, 'symlinks are not allowed in this repo');
+  }
+
+  // Paths: only what ALLOWED_PATHS lists may be in the repo.
+  for (const rel of repoPaths(root, tree).sort()) {
+    if (ALLOWED_PATHS.some((a) => (typeof a === 'string' ? a === rel : a.test(rel)))) continue;
+    const part = PLUGIN_PARTS.find(([re]) => re.test(rel));
+    if (part) err(rel, 1, `${part[1]} is a plugin part Claude Code loads from the plugin root; not allowed in this repo`);
+    else err(rel, 1, 'path is not in ALLOWED_PATHS (scripts/check.mjs)');
   }
 
   // Skills. A symlinked folder counts as a skill, is reported above, and is not read.

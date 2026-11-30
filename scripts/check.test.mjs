@@ -93,9 +93,9 @@ test('fixture: Unicode Tag block character', async () => {
 test('other invisible characters fail; a plain emoji passes', async () => {
   const root = makeRoot();
   const chars = ['\u00AD', '\u180E', '\u2062', '\uFE0F', '\u{E0101}'];
-  write(root, 'NOTES.md', ['# Notes', ...chars.map((c) => 'a' + c + 'b'), 'ok \u{1F600}'].join('\n'));
+  write(root, 'README.md', ['# Notes', ...chars.map((c) => 'a' + c + 'b'), 'ok \u{1F600}'].join('\n'));
   const r = await check({ root, fetch: fakeFetch() });
-  assert.deepEqual(r.errors, ['00AD', '180E', '2062', 'FE0F', 'E0101'].map((c, i) => 'NOTES.md:' + (i + 2) + ': hidden character U+' + c + ' (invisible or bidi)'));
+  assert.deepEqual(r.errors, ['00AD', '180E', '2062', 'FE0F', 'E0101'].map((c, i) => 'README.md:' + (i + 2) + ': hidden character U+' + c + ' (invisible or bidi)'));
 });
 
 test('symlinks fail, and a symlinked skill folder is not read', async () => {
@@ -194,7 +194,7 @@ test('a missing or empty tools section fails, and so does a folder without SKILL
   const root = makeRoot();
   write(root, 'skills/no-section/SKILL.md', '---\nname: no-section\ndescription: x\n---\n\n# Body\n');
   write(root, 'skills/empty-section/SKILL.md', '---\nname: empty-section\ndescription: x\n---\n\n## UniLink tools used\n\nSome text.\n');
-  write(root, 'skills/no-file/notes.txt', 'x');
+  write(root, 'skills/no-file/notes.md', 'x');
   const r = await check({ root, fetch: fakeFetch() });
   assert.deepEqual(r.errors, [
     'skills/empty-section/SKILL.md:6: "## UniLink tools used" lists no tools and does not say "None."',
@@ -217,6 +217,42 @@ test('manifests: mismatch and unparseable', async () => {
     '.grok-plugin/plugin.json:3: version "1.0.1" differs from .claude-plugin/plugin.json ("1.0.0")',
   ]);
   assert.match(r.errors.find((e) => e.startsWith('.cursor-plugin')), /^\.cursor-plugin\/plugin\.json:4: manifest is not valid JSON/);
+});
+
+test('paths outside the allowlist fail, and plugin parts are named', async () => {
+  const root = makeRoot('good');
+  for (const rel of ['hooks/hooks.json', '.mcp.json', 'commands/run.md', 'agents/helper.md', 'settings.local.json', '.lsp.json', 'tools/run.sh']) {
+    write(root, rel, '{}\n');
+  }
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    '.lsp.json:1: .lsp.json is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    '.mcp.json:1: .mcp.json is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    'agents/helper.md:1: agents/ is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    'commands/run.md:1: commands/ is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    'hooks/hooks.json:1: hooks/ is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    'settings.local.json:1: settings*.json is a plugin part Claude Code loads from the plugin root; not allowed in this repo',
+    'tools/run.sh:1: path is not in ALLOWED_PATHS (scripts/check.mjs)',
+  ]);
+});
+
+test('a manifest may not declare plugin parts inline or another MCP server', async () => {
+  const root = makeRoot();
+  writeFileSync(join(root, '.claude-plugin/plugin.json'), [
+    '{',
+    '  "name": "fixture",',
+    '  "version": "1.0.0",',
+    '  "description": "Fixture plugin.",',
+    '  "homepage": "https://github.com/example-org/fixture-repo",',
+    '  "hooks": "./hooks/hooks.json",',
+    '  "mcpServers": { "local": { "command": "node", "args": ["server.js"] } }',
+    '}',
+  ].join('\n'));
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    '.claude-plugin/plugin.json:6: "hooks" declares an executable plugin part; not allowed in this repo',
+    '.claude-plugin/plugin.json:7: mcpServers may only name https://unilink.us/mcp over http',
+  ]);
 });
 
 test('a missing manifest fails', async () => {
