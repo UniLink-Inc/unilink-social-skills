@@ -21,11 +21,11 @@ Every fact in a post comes from the source, this conversation or `brand-brief.md
 
 ### 1. Source, platforms, brief
 
-- **Source:** pasted text or a file. A link: read it with the client's own web tool if it has one, otherwise ask the user to paste the text. A source under about 300 words, or one that makes a single point, is a single post: hand it to the post-writer skill.
+- **Source:** pasted text or a file. A link: read it with the client's own web tool if it has one, otherwise ask the user to paste the text. A source of 300 words or more that makes more than one point stays here. A shorter source, or one with a single point, is a single post: hand it to the post-writer skill.
 - **Platforms:** one to three. If the user named none, ask once which platforms they post on. More than three: ask which three matter most this week.
 - **Brief:** read `brand-brief.md` (on claude.ai, the brief saved in the Project). Without one, write plainly; the grades will note that voice was not scored, and the user can build a brief later with the brand-brief skill.
 
-Done when there is a source of more than one point and one to three platforms.
+Done when there is a source of 300 words or more with more than one point, and one to three platforms.
 
 ### 2. Extract
 
@@ -51,13 +51,24 @@ Give each day:
 
 ### 4. Hooks
 
-Ask the hooks skill for one batch with a hook per day, giving it each day's angle and platform. Within a batch the hooks skill uses each category once, so no two days share a category. If a later revision changes a hook, keep its category, or use one that neither neighbouring day uses.
+Ask the hooks skill for one batch, passing:
+
+- **Material:** the thesis, points and details from step 2.
+- **Count:** the number of days in the plan (seven, or fewer for a thin source).
+- **Angles:** each day's angle and platform, in day order, so hook N fits day N.
+- **Brand brief:** the brief, when there is one.
+
+Within a batch the hooks skill uses each category once, so no two days share a category. If a later revision changes a hook, keep its category, or use one that neither neighbouring day uses.
 
 ### 5. Write and grade
 
 For each day, write the post: the hook, one point with its details from the source, the call to action, and a length within that platform's limit in the post-grader skill's platform table. Note under a post when its platform requires media.
 
-Grade each post with the post-grader skill for its platform. A post under 8.0 gets one revision: ask the grader for the revised post, grade it again, and keep the higher-scoring version. A fix that needs a fact the source does not hold is left out of the revision; the post keeps its truthful line and its score.
+Grade each post with the post-grader skill for its platform. A post under 8.0 gets one revision, which you make yourself from the grader's top 3 fixes:
+
+1. Apply each fix whose rewrite uses only facts from the source, the conversation or the brief.
+2. Leave out each fix that needs a fact the source does not hold (its rewrite carries a `[placeholder]`); the line stays as written and true.
+3. Grade the revised post once more and keep the higher-scoring version.
 
 Done when every post in the plan has a final score and none holds a `[` or `{` slot.
 
