@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+// Zero-dependency lint for this repo (Node >= 20). Run: node scripts/check.mjs
+// Exits 1 and prints file:line for every problem; prints one "ok:" line otherwise.
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+
+export const CATALOG_URL = 'https://unil.ink/catalog.json';
+export const MANIFESTS = [
+  '.claude-plugin/plugin.json',
+  '.claude-plugin/marketplace.json',
+  '.codex-plugin/plugin.json',
+  '.agents/plugins/marketplace.json',
+  '.cursor-plugin/plugin.json',
+  '.grok-plugin/plugin.json',
+];
+const CHECKED_HOSTS = ['unil.ink', 'unilink.us', 'github.com'];
+const SKIP_DIRS = new Set(['.git', 'node_modules']);
+const SKIP_PATHS = new Set(['scripts/fixtures']);
+const MAX_DESCRIPTION = 1024;
+const TOOLS_HEADING = '## UniLink tools used';
+// Invisible characters a model still reads: zero-width, BOM, soft hyphen, invisible operators,
+// Mongolian vowel separator, variation selectors, the Tag block, and bidi controls.
+const HIDDEN =
+  /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF\uFE00-\uFE0F\u061C\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+
+const posix = (p) => p.split(sep).join('/');
+const lineAt = (text, index) => text.slice(0, index).split('\n').length;
+const read = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
+// Markdown files to lint (fixtures excluded) and every symlink in the tree (fixtures included).
+function walk(root, dir = root, out = { markdown: [], symlinks: [] }, inFixtures = false) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const rel = posix(relative(root, full));
+    if (entry.isSymbolicLink()) out.symlinks.push(rel);
+    else if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) walk(root, full, out, inFixtures || SKIP_PATHS.has(rel));
+    } else if (entry.name.endsWith('.md') && !inFixtures) {
+      out.markdown.push(rel);
+    }
+  }
+  return out;
+}
+
+// Symlinks recorded in the git index (mode 120000): a checkout with core.symlinks=false
+// turns them into plain files, so the file walk alone would miss them.
+function gitSymlinks(root) {
+  try {
+    const out = execFileSync('git', ['ls-files', '-s', '-z'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.split('\t')[1]);
+  } catch {
+    return []; // not a git checkout (the tests' temp roots)
+  }
+}
+
+// Minimal front matter reader: `key: value`, quoted values and `>`/`|` block scalars.
+export function parseFrontMatter(text) {
+  const lines = text.split('\n');
+  if (lines[0] !== '---') return null;
+  const end = lines.indexOf('---', 1);
+  if (end === -1) return null;
+  const fields = {};
+  for (let i = 1; i < end; i++) {
+    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    let value = m[2].trim();
+    const line = i + 1;
+    if (/^[>|][+-]?$/.test(value)) {
+      const parts = [];
+      while (i + 1 < end && (/^\s/.test(lines[i + 1]) || lines[i + 1] === '')) parts.push(lines[++i].trim());
+      value = value.startsWith('>') ? parts.join(' ').trim() : parts.join('\n').trim();
+    } else if (/^(['"]).*\1$/.test(value)) {
+      value = value.slice(1, -1);
+    }
+    fields[m[1]] = { value, line };
+  }
+  return fields;
+}
+
+// Tool names under `## UniLink tools used`, or [] when the body is "None.".
+export function parseTools(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.trim() === TOOLS_HEADING);
+  if (start === -1) return { missing: true, line: lines.length };
+  const tools = [];
+  let saidNone = false;
+  for (let i = start + 1; i < lines.length && !/^#{1,2} /.test(lines[i]); i++) {
+    const item = /^\s*[-*]\s+`?([A-Za-z0-9_]+)`?/.exec(lines[i]);
+    if (item) tools.push({ name: item[1], line: i + 1 });
+    else if (/^None\./.test(lines[i].trim())) saidNone = true;
+  }
+  if (!tools.length && !saidNone) return { empty: true, line: start + 1 };
+  return { tools };
+}
+
+// Blank out fenced blocks and inline code so URLs shown as code are not checked as links.
+function stripCode(text) {
+  const blank = (s) => s.replace(/[^\n]/g, ' ');
+  return text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, blank).replace(/`[^`\n]+`/g, blank);
+}
+
+export function extractLinks(text) {
+  const body = stripCode(text);
+  const links = new Map();
+  const patterns = [
+    /!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, // [text](target)
+    /^\s*\[[^\]\n]+\]:\s*<?(\S+?)>?(?:\s|$)/gm, // [ref]: target
+    /<(https?:\/\/[^>\s]+)>/g, // <https://...>
+    /(?<![(<\w/"'=])(https:\/\/[^\s)<>\]"'`]+)/g, // bare https URL
+  ];
+  for (const re of patterns) {
+    for (const m of body.matchAll(re)) {
+      const target = m[1].replace(/[.,;:!?]+$/, '');
+      const line = lineAt(body, m.index);
+      links.set(`${line} ${target}`, { target, line });
+    }
+  }
+  return [...links.values()];
+}
+
+function jsonErrorLine(text, err) {
+  const lc = /line (\d+)/.exec(err.message);
+  if (lc) return Number(lc[1]);
+  // V8 gives no position for "Unexpected token": find the shortest prefix that fails
+  // for a reason other than running out of input.
+  const broken = (k) => {
+    try {
+      JSON.parse(text.slice(0, k));
+      return false;
+    } catch (e) {
+      const pos = /position (\d+)/.exec(e.message);
+      return !/end of JSON input/.test(e.message) && !(pos && Number(pos[1]) >= k - 1);
+    }
+  };
+  let lo = 1;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (broken(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lineAt(text, lo - 1);
+}
+
+// Line of `"key":` in a manifest, searching from `from` (an index into text).
+function keyLine(text, key, from = 0) {
+  const i = text.indexOf(`"${key}"`, from);
+  return i === -1 ? 1 : lineAt(text, i);
+}
+
+function manifestFields(path, text, json) {
+  const fields = {};
+  let obj = json;
+  let from = 0;
+  if (path.endsWith('marketplace.json')) {
+    const plugins = Array.isArray(json.plugins) ? json.plugins : [];
+    const isRoot = (p) => p.source === './' || (p.source && p.source.path === './');
+    obj = plugins.find(isRoot) || plugins[0];
+    if (!obj) return null;
+    from = Math.max(0, text.indexOf('"plugins"'));
+  }
+  for (const key of ['name', 'version', 'description']) {
+    if (typeof obj[key] === 'string') fields[key] = { value: obj[key], line: keyLine(text, key, from) };
+  }
+  return fields;
+}
+
+async function probe(url, fetchImpl) {
+  for (const method of ['HEAD', 'GET']) {
+    try {
+      const res = await fetchImpl(url, {
+        method,
+        redirect: 'manual',
+        headers: { 'user-agent': 'unilink-social-skills-check' },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (res.status >= 200 && res.status < 400) return { ok: true, status: res.status };
+      if (method === 'GET') return { ok: false, status: res.status };
+    } catch (err) {
+      if (method === 'GET') return { ok: false, status: err.name === 'TimeoutError' ? 'timeout' : err.message };
+    }
+  }
+}
+
+/**
+ * Runs every check against `root`.
+ * @param {{root: string, fetch?: typeof fetch, event?: string}} opts
+ *   event: the GitHub event name; a failed catalog fetch only warns on "pull_request".
+ */
+export async function check({ root, fetch: fetchImpl = globalThis.fetch, event = '' }) {
+  const errors = [];
+  const warnings = [];
+  const err = (file, line, msg) => errors.push(`${file}:${line}: ${msg}`);
+
+  // Manifests: parse all, then compare name/version/description with the first that has each.
+  let manifestCount = 0;
+  const reference = {};
+  let ownRepoUrl = null;
+  for (const path of MANIFESTS) {
+    const full = join(root, path);
+    if (!existsSync(full)) {
+      err(path, 1, 'manifest missing');
+      continue;
+    }
+    const text = read(full);
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (e) {
+      err(path, jsonErrorLine(text, e), `manifest is not valid JSON: ${e.message}`);
+      continue;
+    }
+    const fields = manifestFields(path, text, json);
+    if (!fields || !fields.name) {
+      err(path, 1, 'manifest has no plugin name');
+      continue;
+    }
+    manifestCount++;
+    const home = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?=\/?$)/.exec(json.homepage || '');
+    if (!ownRepoUrl && home) ownRepoUrl = home[0];
+    for (const [key, { value, line }] of Object.entries(fields)) {
+      if (!reference[key]) reference[key] = { value, path };
+      else if (reference[key].value !== value) {
+        err(path, line, `${key} "${value}" differs from ${reference[key].path} ("${reference[key].value}")`);
+      }
+    }
+  }
+
+  // Symlinks: release.yml zips skills/, and a link there could pull runner files into a release.
+  const tree = walk(root);
+  for (const rel of [...new Set([...tree.symlinks, ...gitSymlinks(root)])].sort()) {
+    err(rel, 1, 'symlinks are not allowed in this repo');
+  }
+
+  // Skills. A symlinked folder counts as a skill, is reported above, and is not read.
+  const skillsDir = join(root, 'skills');
+  const skillNames = existsSync(skillsDir)
+    ? readdirSync(skillsDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() || d.isSymbolicLink())
+        .map((d) => d.name)
+        .sort()
+    : [];
+  const toolRefs = [];
+  for (const name of skillNames) {
+    if (tree.symlinks.includes(`skills/${name}`)) continue;
+    const rel = `skills/${name}/SKILL.md`;
+    const full = join(root, rel);
+    if (!existsSync(full)) {
+      err(`skills/${name}`, 1, 'SKILL.md missing');
+      continue;
+    }
+    const text = read(full);
+    const fm = parseFrontMatter(text);
+    if (!fm) {
+      err(rel, 1, 'front matter missing (the file must start with a --- block)');
+    } else {
+      if (!fm.name) err(rel, 1, 'front matter has no name');
+      else if (fm.name.value !== name) err(rel, fm.name.line, `name "${fm.name.value}" does not match folder "${name}"`);
+      if (!fm.description || !fm.description.value) err(rel, 1, 'front matter has no description');
+      else if (fm.description.value.length > MAX_DESCRIPTION) {
+        err(rel, fm.description.line, `description is ${fm.description.value.length} characters (max ${MAX_DESCRIPTION})`);
+      }
+      if (fm['allowed-tools']) err(rel, fm['allowed-tools'].line, 'allowed-tools is not allowed in front matter');
+    }
+    const tools = parseTools(text);
+    if (tools.missing) err(rel, tools.line, `no "${TOOLS_HEADING}" section`);
+    else if (tools.empty) err(rel, tools.line, `"${TOOLS_HEADING}" lists no tools and does not say "None."`);
+    else for (const t of tools.tools) toolRefs.push({ ...t, file: rel });
+  }
+
+  // Tools against the live catalog (fetched only when a skill lists a tool).
+  const toolNames = new Set(toolRefs.map((t) => t.name));
+  if (toolNames.size) {
+    let catalog = null;
+    try {
+      const res = await fetchImpl(CATALOG_URL, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      catalog = await res.json();
+    } catch (e) {
+      const msg = `${CATALOG_URL}: fetch failed (${e.message}); ${toolNames.size} tool names not checked`;
+      if (event === 'pull_request') warnings.push(msg);
+      else errors.push(msg);
+    }
+    if (catalog) {
+      const list = Array.isArray(catalog.tools) ? catalog.tools : null;
+      if (!list || list.some((t) => typeof t?.name !== 'string' || typeof t?.status !== 'string')) {
+        errors.push(`${CATALOG_URL}: tools[] no longer carries name and status`);
+      } else {
+        const status = new Map(list.map((t) => [t.name, t.status]));
+        for (const t of toolRefs) {
+          if (!status.has(t.name)) err(t.file, t.line, `tool "${t.name}" is not in ${CATALOG_URL}`);
+          else if (status.get(t.name) !== 'live') err(t.file, t.line, `tool "${t.name}" has status "${status.get(t.name)}", not live`);
+        }
+      }
+    }
+  }
+
+  // Every Markdown file: hidden characters, HTML comments, links.
+  const urls = new Map(); // url -> [file:line]
+  for (const rel of tree.markdown) {
+    const text = read(join(root, rel));
+    text.split('\n').forEach((l, i) => {
+      const hidden = HIDDEN.exec(l);
+      if (hidden) {
+        const code = hidden[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+        err(rel, i + 1, `hidden character U+${code} (invisible or bidi)`);
+      }
+      if (l.includes('<!--')) err(rel, i + 1, 'HTML comment "<!--" is not allowed in Markdown');
+    });
+    for (const { target, line } of extractLinks(text)) {
+      if (/^https:\/\//i.test(target)) {
+        let host;
+        try {
+          host = new URL(target).hostname.toLowerCase();
+        } catch {
+          err(rel, line, `malformed URL ${target}`);
+          continue;
+        }
+        if (!CHECKED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) continue;
+        // The repo is private until launch, so its own GitHub pages 404 without a sign-in.
+        if (ownRepoUrl && (target === ownRepoUrl || target.startsWith(`${ownRepoUrl}/`) || target.startsWith(`${ownRepoUrl}#`))) continue;
+        if (!urls.has(target)) urls.set(target, []);
+        urls.get(target).push(`${rel}:${line}`);
+      } else if (!/^[a-z][a-z0-9+.-]*:/i.test(target) && !target.startsWith('#')) {
+        let path = target.split(/[?#]/)[0];
+        try {
+          path = decodeURIComponent(path);
+        } catch {
+          // keep the raw path
+        }
+        const resolved = path.startsWith('/') ? join(root, path) : resolve(dirname(join(root, rel)), path);
+        if (!existsSync(resolved)) err(rel, line, `relative link to a missing file: ${target}`);
+      }
+    }
+  }
+
+  const pending = [...urls.keys()];
+  const workers = Array.from({ length: Math.min(4, pending.length) }, async () => {
+    while (pending.length) {
+      const url = pending.shift();
+      const result = await probe(url, fetchImpl);
+      if (!result.ok) for (const at of urls.get(url)) errors.push(`${at}: ${url} answered ${result.status}`);
+    }
+  });
+  await Promise.all(workers);
+
+  return {
+    errors,
+    warnings,
+    counts: { skills: skillNames.length, manifests: manifestCount, tools: toolNames.size },
+  };
+}
+
+async function main() {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const event = process.env.GITHUB_EVENT_NAME || '';
+  const { errors, warnings, counts } = await check({ root, event });
+  for (const w of warnings) console.warn(`warning: ${w}`);
+  for (const e of errors) console.error(e);
+  if (errors.length) {
+    console.error(`failed: ${errors.length} problem${errors.length === 1 ? '' : 's'}`);
+    // exitCode, not exit(): exiting with fetch sockets open aborts Node on Windows.
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`ok: ${counts.skills} skills, ${counts.manifests} manifests, ${counts.tools} tools checked`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}
