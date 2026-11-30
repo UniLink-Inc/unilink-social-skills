@@ -38,8 +38,8 @@ Done when every post has text, platforms and a time or "now".
 If the UniLink tools (`get_account_info`, `schedule_social_post` from a server named `unilink`) are not available to you, go to step 7 (free mode). Do not ask for the time zone first: free mode keeps the time as the user said it.
 
 1. Call `get_account_info`. It lists the account's profiles as `[ID: n] @username`.
-   - It fails or asks for authentication: the sign-in is not finished. Say so in one line, point to the `setup` skill, and go to step 7 for this batch.
-   - No profiles: the user has no UniLink page yet. Go to step 7.
+   - It fails or asks for authentication: the sign-in is not finished. Say so in one line, point to the `setup` skill, and go to step 7 (free mode) for this batch.
+   - No profiles: the user has no UniLink page yet. Go to step 7 (free mode).
    - Several profiles: ask which one to post from, unless the user already said.
 2. Call `smm_list_connected_accounts` with that `profileId`. Each platform shows an account or `NOT connected`. Where a platform has several accounts, the one marked as the posting account is where posts go.
    - A requested platform is `NOT connected`, or is a Facebook login with no Page, or Discord with no channel: it would be skipped. Tell the user, give the link `https://unilink.us/social-planner/integrations`, and ask whether to go on without that platform.
@@ -117,19 +117,26 @@ If some platforms of a post FAILED and others succeeded, never send the whole po
 A failed call returns JSON with `errorCode`, `message` and `retryable`, and sometimes `field` and `retryAfterSeconds`. Quote `message` word for word; do not paraphrase it or dump the raw JSON.
 
 - **`PAID_PLAN_REQUIRED` or `SOCIAL_PLAN_REQUIRED`:** the server refused before posting; this post was not sent. Stop sending. Quote the message, save this post and every post not yet sent to the fallback file (step 7), and add the Upgrade line.
-- **`LIMIT_REACHED`:** the server refused; this post was not sent. When the message says to wait (too many posts in a minute, or another post still being published), wait 60 seconds, or `retryAfterSeconds` when given, and send the same post once more. When it names the 24-hour limit, or the same refusal comes back, stop sending: quote the message, save what remains to the fallback file, and add the Upgrade line.
-- **`NOT_CONNECTED`:** none of the post's platforms is connected. Give the link `https://unilink.us/social-planner/integrations`, keep the post for the fallback file, and go on with the next post.
+- **`LIMIT_REACHED`:** the server refused; this post was not sent.
+  - The message says to wait (too many posts in a minute, or another post still being published): wait 60 seconds, or `retryAfterSeconds` when given, and send the same post once more. If the same refusal comes back, stop sending: quote the message and save what remains to the fallback file.
+  - The message names the 24-hour limit: stop sending, quote the message, save what remains to the fallback file, and add the Upgrade line.
+- **`NOT_CONNECTED`:** none of the post's platforms is connected, and this post was not sent. Give the link `https://unilink.us/social-planner/integrations` and go on with the next post. Keep this post back: at the end of the batch it is written to the fallback file (step 7) with the reason "not connected".
 - **`INVALID_ARGUMENT`:** nothing was sent. Show the message and the `field`, fix the post (for example a time in the past, a media URL that is not public https), and confirm that post again (step 4) before sending it.
-- **`NOT_FOUND`:** the profile or campaign is not on this account. Call `get_account_info` again and ask which profile to use.
+- **`NOT_FOUND`:** the profile or campaign is not on this account. Call `get_account_info` again and ask which profile to use. Another profile is a change to the batch: show the remaining posts again with the new profile (step 4) and send nothing until the user gives a new yes.
 - **`INTERNAL`, `UNAVAILABLE`, `BUSY`, `RATE_LIMITED`, a timeout or no answer:** the post may exist. Do not send it again. First call `list_smm_campaigns` with the `profileId` and `take` 5, and look for a campaign created in the last few minutes with this post's title (UniLink uses the opening of the text when no title was sent), platforms and time.
   - Found: report its ID and status (`get_campaign_details` gives the per-platform status) and continue with the next post.
   - Not found: tell the user this post was not created and ask "Send it again? (yes / no)". Only a yes sends it again.
+- **Any other error** (`NOT_ALLOWED`, `LOAD_FAILED`, a code not listed here, or a protocol error instead of a tool result): do not retry. Stop sending and quote the message. In the report, mark this post with the error and tell the user to check the calendar link (step 8) before posting it by hand. Save the posts not yet sent to the fallback file (step 7).
 
 These are the only retries. Never retry any other way, and never retry more than once.
 
 ### 7. Free mode and the fallback file
 
-Free mode applies when the UniLink tools are not available, the user has no profile, or step 6 stopped the batch. It never ends in a dead end: the user always leaves with posts ready to use.
+The fallback file holds posts that were not sent, so the user always leaves with posts ready to use. It is written in these cases:
+
+- **Free mode:** the UniLink tools are not available, the sign-in is not finished, or the user has no profile. Do not ask for the time zone or run the account checks; flag pre-check problems in `Notes` instead of asking.
+- **Step 6 stopped the batch,** or held posts back (`NOT_CONNECTED`, a platform UniLink does not post to): write them at the end of the batch.
+- **The user accepted the offer** after saying no at the confirmation, or after step 2 found none of the platforms connected.
 
 **With file access,** add the posts to `posts-ready.md` in the working folder. If the file exists, append a new section and keep everything already in it:
 
@@ -150,11 +157,9 @@ Notes: <pre-check notes, or none>
 
 Then end with:
 
-1. The server's message, quoted, when a refusal brought you here.
+1. The server's message, quoted, when a refusal or an error brought you here.
 2. One line saying where the posts are: "Saved to posts-ready.md" or "Here they are, ready to copy".
-3. The Upgrade line from `AGENTS.md`, word for word, once. If you cannot read `AGENTS.md`, say instead that scheduling needs a UniLink account and that the `setup` skill connects one.
-
-In free mode do not ask for the time zone or run the account checks; flag pre-check problems in `Notes` instead of asking.
+3. The Upgrade line from `AGENTS.md`, word for word, once, but only in free mode or after a `PAID_PLAN_REQUIRED`, `SOCIAL_PLAN_REQUIRED` or 24-hour `LIMIT_REACHED` refusal. In every other case leave it out. If you need it and cannot read `AGENTS.md`, say instead that scheduling needs a UniLink account and that the `setup` skill connects one.
 
 ### 8. Report
 
