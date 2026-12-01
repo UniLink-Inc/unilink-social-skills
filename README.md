@@ -110,9 +110,9 @@ You connect your social accounts in the UniLink Dashboard: https://unilink.us/so
 
 UniLink schedules and publishes to the platforms its connector lists today:
 
-`facebook`, `instagram`, `twitter` (X), `linkedin`, `telegram`, `pinterest`, `threads`, `discord`, `youtube`
+`facebook`, `instagram`, `twitter` (X), `linkedin`, `telegram`, `pinterest`, `threads`, `discord`, `youtube`, `tiktok`, `bluesky`, `wordpress`, `slack`
 
-Each platform has its own rules. X allows 280 characters, Instagram needs an image or video, and YouTube needs a video. The `schedule` skill checks each post before it goes out and asks you what to do when one doesn't fit.
+Each platform has its own rules. X allows 280 characters, Bluesky 300, Instagram needs an image or video, and YouTube needs a video. TikTok needs a video, and you choose who can see it and say whether it promotes something; your agent asks and never picks for you. The `schedule` skill checks each post before it goes out and asks you what to do when one doesn't fit.
 
 The writing skills can draft for other platforms too. Those posts go to `posts-ready.md` for you to post yourself.
 
