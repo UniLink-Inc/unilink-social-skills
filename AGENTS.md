@@ -49,7 +49,7 @@ What the user asks for decides the skill. Text length decides only when the user
 | Pastes shorter text, or text with a single point, and asks for a post | post-writer, with that text as the material |
 | Asks for hooks, first lines or openers | hooks |
 | Asks for a brand brief, or states a lasting preference ("never use emojis") | brand-brief |
-| Says "schedule it", "post this", "publish now", or asks whether a post went out | schedule |
+| Says "schedule it", "post this", "publish now", asks whether a post went out, or wants to cancel or move a scheduled post | schedule |
 
 Rules for every skill:
 

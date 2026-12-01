@@ -96,7 +96,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 | [post-grader](skills/post-grader/SKILL.md) | Scores a post from 0 to 10 on the hook, specificity, one clear idea, voice, platform fit and call to action. Gives the top 3 fixes, each quoting the line it fixes. | No |
 | [post-writer](skills/post-writer/SKILL.md) | Turns a topic into one post for the platform you name. Grades and revises it for up to 3 rounds, stopping once it scores 8/10, and asks you for any missing fact instead of making one up. | No |
 | [repurpose](skills/repurpose/SKILL.md) | Turns an article, transcript or newsletter of 300 words or more that makes more than one point into up to 7 posts, one a day, each with its own angle. Can add two short-video scripts as text. Shorter text, or text with a single point, goes to post-writer. | No |
-| [schedule](skills/schedule/SKILL.md) | Shows you every post and waits for your yes, then schedules or publishes through UniLink and lists the campaign IDs. Without UniLink, it saves the posts to `posts-ready.md`. | Yes |
+| [schedule](skills/schedule/SKILL.md) | Shows you every post and waits for your yes, then schedules or publishes through UniLink and lists the campaign IDs. Also cancels or moves a scheduled post, again after your yes. Without UniLink, it saves the posts to `posts-ready.md`. | Yes |
 
 ## What needs UniLink
 
@@ -104,7 +104,7 @@ Only scheduling and publishing. The `schedule` skill is the one skill that calls
 
 The other skills work without an account. If you aren't connected, or UniLink refuses because of your plan or a limit, `schedule` saves your posts to `posts-ready.md` (or gives you a block to copy) and tells you why.
 
-You connect your social accounts in the UniLink Dashboard: https://unilink.us/social-planner/integrations. To edit or cancel a scheduled post, open your UniLink calendar: https://unilink.us/social-planner/calendar.
+You connect your social accounts in the UniLink Dashboard: https://unilink.us/social-planner/integrations. To move or cancel a scheduled post, ask your agent; the `schedule` skill shows the post and waits for your yes. A cancelled post goes back to your drafts in the UniLink Dashboard, where you can edit it.
 
 ## Platforms
 
