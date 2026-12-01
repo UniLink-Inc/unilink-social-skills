@@ -129,7 +129,7 @@ The full rules are in [AGENTS.md](AGENTS.md).
 
 ## Privacy and disconnecting
 
-The writing skills send nothing you write to UniLink; when you are connected, `brand-brief` only reads the brand voice you saved there, and `post-writer` only reads your recent posts' likes, comments and reposts. Nothing you write reaches UniLink until you schedule it. Your brand brief and saved posts are files in your own working folder. Your agent reaches your UniLink account only through the UniLink tools, and only after you approve the connection. See the [UniLink privacy policy](https://unil.ink/privacy-policy).
+The writing skills send nothing you write to UniLink; when you are connected, `brand-brief` only reads the brand voice you saved there, and `post-writer` only reads your recent posts' links, publish dates, likes, comments, reposts, views and impressions. Nothing you write reaches UniLink until you schedule it. Your brand brief and saved posts are files in your own working folder. Your agent reaches your UniLink account only through the UniLink tools, and only after you approve the connection. See the [UniLink privacy policy](https://unil.ink/privacy-policy).
 
 To disconnect, open Account settings, then Connected apps in UniLink and click Disconnect next to your agent. Changing your password, logging out everywhere or changing your two-factor settings also disconnects every app. To remove the Claude Code plugin, run `/plugin uninstall unilink@unilink`.
 
