@@ -48,7 +48,7 @@ What the user asks for decides the skill. Text length decides only when the user
 | Pastes text of 300 words or more that makes more than one point (an article, transcript or newsletter) and asks for posts | repurpose |
 | Pastes shorter text, or text with a single point, and asks for a post | post-writer, with that text as the material |
 | Asks for hooks, first lines or openers | hooks |
-| Asks for a brand brief, or states a lasting preference ("never use emojis") | brand-brief |
+| Asks for a brand brief, states a lasting preference ("never use emojis"), or wants the brief filled from the brand voice saved in UniLink | brand-brief |
 | Says "schedule it", "post this", "publish now", asks whether a post went out, or wants to cancel or move a scheduled post | schedule |
 
 Rules for every skill:
