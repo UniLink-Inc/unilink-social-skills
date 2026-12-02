@@ -1,6 +1,6 @@
 # UniLink social skills
 
-Instructions for any AI agent working in this repository. The skills here write, grade and repurpose social posts with no account, and schedule them through the user's UniLink account. Only the `schedule` skill changes anything in UniLink; `setup` and `brand-brief` only read from it.
+Instructions for any AI agent working in this repository. The skills here write, grade and repurpose social posts with no account, and schedule them through the user's UniLink account. Only the `schedule` skill changes anything in UniLink; `setup`, `brand-brief` and `post-writer` only read from it.
 
 ## Setup first
 
@@ -61,7 +61,7 @@ Rules for every skill:
 
 Free mode is any session without the UniLink tools: the client cannot sign in to UniLink yet (Codex, Gemini CLI, Grok), the user has not connected, the sign-in is not finished, or the user has no UniLink profile.
 
-- Every writing skill works the same. brand-brief, hooks, post-grader, post-writer and repurpose need no UniLink tool; brand-brief just skips its sync from UniLink.
+- Every writing skill works the same. brand-brief, hooks, post-grader, post-writer and repurpose need no UniLink tool; brand-brief just skips its sync from UniLink, and post-writer its "What worked" line.
 - When the user asks to schedule, the `schedule` skill saves the posts to `posts-ready.md` in the working folder, or prints a copy-ready block when it cannot write files. It then ends with the Upgrade line below, once.
 - Free mode never dead-ends: the user always leaves with posts ready to use.
 - Do not judge from the plan name whether an account may post. The server decides. When it refuses with `PAID_PLAN_REQUIRED` or `SOCIAL_PLAN_REQUIRED`, quote its message word for word, save the posts not sent to the fallback file, and add the Upgrade line.
