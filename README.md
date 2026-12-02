@@ -100,7 +100,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 
 ## What needs UniLink
 
-Only scheduling and publishing. The `schedule` skill is the one skill that posts or changes anything in UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=agent-github-skills).
+Only scheduling and publishing. The `schedule` skill is the one skill that posts or changes anything in UniLink. A free UniLink account posts 5 times a month from your agent, with no card: [sign up](https://unilink.us/signup?s=agent-github-skills). For more, [UniLink Social](https://unil.ink/social-planner-tool#pricing) starts at $19 a month. On every plan, one social account takes at most 50 posts a day.
 
 The other skills work without an account. If you aren't connected, or UniLink refuses because of your plan or a limit, `schedule` saves your posts to `posts-ready.md` (or gives you a block to copy) and tells you why.
 

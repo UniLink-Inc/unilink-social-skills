@@ -70,6 +70,6 @@ Free mode is any session without the UniLink tools: the client cannot sign in to
 
 This is the source of the wording. The `schedule` skill carries an unchanged copy under its own "Upgrade line" heading in [skills/schedule/SKILL.md](skills/schedule/SKILL.md), because an installed skill cannot read this file. Change the line here and in that copy together: `scripts/check.mjs` fails when they differ. In another language, translate the sentence only and keep the URL exactly as it is.
 
-Scheduling needs a UniLink account on a paid plan: https://unilink.us/signup?s=agent-github-skills
+A free UniLink account posts 5 times a month from your agent: https://unilink.us/signup?s=agent-github-skills. For more, UniLink Social starts at $19 a month: https://unil.ink/social-planner-tool#pricing
 
 Use it only where the `schedule` skill says to: in free mode, or after a plan refusal or the 24-hour limit. Never add it to a writing skill's answer.
