@@ -126,7 +126,7 @@ A failed call returns JSON with `errorCode`, `message` and `retryable`, and some
 - **`PAID_PLAN_REQUIRED` or `SOCIAL_PLAN_REQUIRED`:** the server refused before posting; this post was not sent. Stop sending. Quote the message, save this post and every post not yet sent to the fallback file (step 7), and add the Upgrade line.
 - **`LIMIT_REACHED`:** the server refused; this post was not sent.
   - The message says to wait (too many posts in a minute, or another post still being published): if an earlier call timed out, follow the timeout case below instead. Otherwise wait 60 seconds, or `retryAfterSeconds` when given, and send the same post once more. If the same refusal comes back, stop sending: quote the message and save what remains to the fallback file.
-  - The message names the 24-hour limit: stop sending, quote the message, save what remains to the fallback file, and add the Upgrade line.
+  - The message names the daily limit (50 posts a day per account, on every plan, until 00:00 UTC): stop sending, quote the message, and save what remains to the fallback file. Tell the user the daily limit is reached and the posts can be scheduled again after 00:00 UTC (give their local time too). Scheduling it for tomorrow does not help before then: a post scheduled today counts toward today's limit even when it goes out tomorrow. Do not add the Upgrade line: no plan lifts this limit.
 - **`NOT_CONNECTED`:** none of the post's platforms is connected, and this post was not sent. Give the link `https://unilink.us/social-planner/integrations` and go on with the next post. Keep this post back: at the end of the batch it is written to the fallback file (step 7) with the reason "not connected".
 - **`INVALID_ARGUMENT`:** nothing was sent. Show the message and the `field`, fix the post (for example a time in the past, a media URL that is not public https), and confirm that post again (step 4) before sending it.
 - **`NOT_FOUND`:** the profile or campaign is not on this account. Call `get_account_info` again and ask which profile to use. Another profile is a change to the batch: show the remaining posts again with the new profile (step 4) and send nothing until the user gives a new yes.
@@ -167,7 +167,7 @@ Then end with:
 
 1. The server's message, quoted, when a refusal or an error brought you here.
 2. One line saying where the posts are: "Saved to posts-ready.md" or "Here they are, ready to copy".
-3. The Upgrade line (see "Upgrade line" below), word for word, once, but only in free mode or after a `PAID_PLAN_REQUIRED`, `SOCIAL_PLAN_REQUIRED` or 24-hour `LIMIT_REACHED` refusal. In every other case leave it out.
+3. The Upgrade line (see "Upgrade line" below), word for word, once, but only in free mode or after a `PAID_PLAN_REQUIRED` or `SOCIAL_PLAN_REQUIRED` refusal. `SOCIAL_PLAN_REQUIRED` with field `posts` is the one a free account gets when its 5 posts of the month are used. In every other case, the daily `LIMIT_REACHED` included, leave it out.
 
 ### 8. Report
 
