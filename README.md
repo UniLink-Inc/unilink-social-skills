@@ -91,7 +91,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 | Skill | What it does | Calls UniLink |
 |---|---|---|
 | [setup](skills/setup/SKILL.md) | Connects your agent to UniLink and checks the connection. In an app that can't sign in yet, it explains what works without it. | Read-only check |
-| [brand-brief](skills/brand-brief/SKILL.md) | Asks you up to six questions, one at a time: what you sell, one real customer, the action you want, a view your peers would argue with, a recent story, and your voice. Saves the answers to `brand-brief.md` and remembers lasting preferences such as "never use emojis". | No |
+| [brand-brief](skills/brand-brief/SKILL.md) | Asks you up to six questions, one at a time: what you sell, one real customer, the action you want, a view your peers would argue with, a recent story, and your voice. Saves the answers to `brand-brief.md` and remembers lasting preferences such as "never use emojis". When you are connected, it can start from the brand voice saved in UniLink. | Read-only, when connected |
 | [hooks](skills/hooks/SKILL.md) | Writes opening lines from your material, each from a different category. Three by default, up to eight. | No |
 | [post-grader](skills/post-grader/SKILL.md) | Scores a post from 0 to 10 on the hook, specificity, one clear idea, voice, platform fit and call to action. Gives the top 3 fixes, each quoting the line it fixes. | No |
 | [post-writer](skills/post-writer/SKILL.md) | Turns a topic into one post for the platform you name. Grades and revises it for up to 3 rounds, stopping once it scores 8/10, and asks you for any missing fact instead of making one up. | No |
@@ -100,7 +100,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 
 ## What needs UniLink
 
-Only scheduling and publishing. The `schedule` skill is the one skill that calls UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=agent-github-skills).
+Only scheduling and publishing. The `schedule` skill is the one skill that posts or changes anything in UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=agent-github-skills).
 
 The other skills work without an account. If you aren't connected, or UniLink refuses because of your plan or a limit, `schedule` saves your posts to `posts-ready.md` (or gives you a block to copy) and tells you why.
 
@@ -129,7 +129,7 @@ The full rules are in [AGENTS.md](AGENTS.md).
 
 ## Privacy and disconnecting
 
-The writing skills call no UniLink tool, so nothing you write reaches UniLink until you schedule it. Your brand brief and saved posts are files in your own working folder. Your agent reaches your UniLink account only through the UniLink tools, and only after you approve the connection. See the [UniLink privacy policy](https://unil.ink/privacy-policy).
+The writing skills send nothing you write to UniLink; when you are connected, `brand-brief` only reads the brand voice you saved there. Nothing you write reaches UniLink until you schedule it. Your brand brief and saved posts are files in your own working folder. Your agent reaches your UniLink account only through the UniLink tools, and only after you approve the connection. See the [UniLink privacy policy](https://unil.ink/privacy-policy).
 
 To disconnect, open Account settings, then Connected apps in UniLink and click Disconnect next to your agent. Changing your password, logging out everywhere or changing your two-factor settings also disconnects every app. To remove the Claude Code plugin, run `/plugin uninstall unilink@unilink`.
 
