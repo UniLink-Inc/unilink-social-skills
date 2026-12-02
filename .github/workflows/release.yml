@@ -32,7 +32,7 @@ jobs:
           for dir in */; do
             name="${dir%/}"
             if [ -L "$name" ]; then echo "::error::skills/$name is a symlink"; exit 1; fi
-            zip -r -X -y -- "../dist/${name}.zip" "$name"
+            zip -r -X -y "../dist/${name}.zip" "./$name"
           done
           ls -l ../dist
       - name: Create the release
