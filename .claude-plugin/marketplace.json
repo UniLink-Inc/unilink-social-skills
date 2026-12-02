@@ -6,7 +6,7 @@
     {
       "name": "unilink",
       "source": "./skills",
-      "description": "Write, grade and repurpose social posts in your own AI agent for free, then schedule or publish them through your UniLink account. Sign in with UniLink; no API key needed.",
+      "description": "Write, grade and repurpose social posts in your own AI agent for free, then schedule or publish them through your UniLink account. Sign in with UniLink; no API key needed. Some results end with one line about UniLink's own products: schedule about its paid plan, repurpose about UniLink AI Video.",
       "category": "productivity",
       "keywords": ["social-media", "scheduling", "content", "mcp", "claude-code", "unilink"]
     }

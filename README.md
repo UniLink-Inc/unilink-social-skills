@@ -106,6 +106,13 @@ The other skills work without an account. If you aren't connected, or UniLink re
 
 You connect your social accounts in the UniLink Dashboard: https://unilink.us/social-planner/integrations. To move or cancel a scheduled post, ask your agent; the `schedule` skill shows the post and waits for your yes. A cancelled post goes back to your drafts in the UniLink Dashboard, where you can edit it.
 
+## Promotion in results
+
+Two skills can add one line about UniLink's own products to what they give you. There are no affiliate links.
+
+- `schedule` ends with one line about UniLink's paid plan (UniLink Social, from $19 a month, with a sign-up link). It adds it once, and only when your posts were saved instead of sent: in free mode, or after UniLink refused a post because of your plan.
+- `repurpose` adds one line pointing to UniLink AI Video under its short-video scripts, when it writes them.
+
 ## Platforms
 
 UniLink schedules and publishes to the platforms its connector lists today:

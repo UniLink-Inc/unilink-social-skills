@@ -386,6 +386,33 @@ test('plugin parts inside skills/, the Claude plugin root, fail; the hooks skill
   ]);
 });
 
+test('plugin parts in another letter case fail too: a case-insensitive disk loads them', async () => {
+  const root = makeRoot();
+  const skill = (name) => `---\nname: ${name}\ndescription: x\n---\n\n## UniLink tools used\n\nNone.\n`;
+  write(root, 'skills/hooks/SKILL.md', skill('hooks'));
+  for (const dir of ['Agents', 'Commands', 'Output-Styles']) {
+    write(root, `skills/${dir}/SKILL.md`, skill(dir));
+    write(root, `skills/${dir}/x.md`, 'x\n');
+  }
+  const r = await check({ root, fetch: fakeFetch() });
+  const part = (rel, dir) => `${rel}:1: skills/${dir}/ is a plugin part Claude Code loads from the plugin root (skills/); not allowed in this repo`;
+  assert.deepEqual(r.errors, [
+    part('skills/Agents/SKILL.md', 'agents'),
+    part('skills/Agents/x.md', 'agents'),
+    part('skills/Commands/SKILL.md', 'commands'),
+    part('skills/Commands/x.md', 'commands'),
+    part('skills/Output-Styles/SKILL.md', 'output-styles'),
+    part('skills/Output-Styles/x.md', 'output-styles'),
+  ]);
+});
+
+test('a skill folder name with a capital letter fails the allowlist', async () => {
+  const root = makeRoot();
+  write(root, 'skills/Brand/SKILL.md', '---\nname: Brand\ndescription: x\n---\n\n## UniLink tools used\n\nNone.\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['skills/Brand/SKILL.md:1: path is not in ALLOWED_PATHS (scripts/check.mjs)']);
+});
+
 test('a manifest key outside MANIFEST_KEYS fails, and so does a front matter line starting with a tab', async () => {
   const root = makeRoot();
   const p = join(root, '.codex-plugin/plugin.json');
