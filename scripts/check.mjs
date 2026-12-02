@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 export const CATALOG_URL = 'https://unil.ink/catalog.json';
 export const MANIFESTS = [
-  '.claude-plugin/plugin.json',
+  'skills/.claude-plugin/plugin.json',
   '.claude-plugin/marketplace.json',
   '.codex-plugin/plugin.json',
   '.agents/plugins/marketplace.json',
@@ -24,9 +24,10 @@ const TOOLS_HEADING = '## UniLink tools used';
 const UPGRADE_HEADING = '## Upgrade line';
 // The only front matter keys a skill may set; anything else (allowed-tools, model, hooks...) fails.
 const FRONT_MATTER_KEYS = ['name', 'description'];
-// The plugin installs from the repo root (marketplace "source": "./"), so any tracked file could
-// become a plugin part. Every tracked path must match this list, built from what was tracked on
-// 2026-11-30; adding a new kind of file means adding it here, in review.
+// The Claude plugin installs from skills/ (marketplace "source": "./skills"), but the Codex, Cursor,
+// Grok and .agents installs still read the repo root, so any tracked file could become a plugin
+// part. Every tracked path must match this list, built from what was tracked on 2026-11-30;
+// adding a new kind of file means adding it here, in review.
 const ALLOWED_PATHS = [
   ...MANIFESTS,
   ...MANIFESTS.map((m) => `scripts/fixtures/manifests/${m}`),
@@ -42,12 +43,16 @@ const ALLOWED_PATHS = [
   'README.md',
   'scripts/check.mjs',
   'scripts/check.test.mjs',
+  'skills/.claude-plugin/icon.png',
   /^assets\/[\w.-]+\.(gif|png)$/,
   /^(scripts\/fixtures\/)?skills\/[\w-]+\/[\w.-]+\.md$/,
 ];
-// Parts Claude Code loads from a plugin root and runs or obeys: named in the error.
+// Parts Claude Code loads from a plugin root and runs or obeys: named in the error. Checked at the
+// repo root and inside skills/, the Claude plugin root. skills/hooks/SKILL.md is the hooks skill,
+// not a hook file (Claude Code reads hooks/hooks.json), so that one path is left to the skill checks.
+const CLAUDE_ROOT = 'skills/';
 const PLUGIN_PARTS = [
-  [/^hooks\//, 'hooks/'],
+  [/^hooks\/(?!SKILL\.md$)/, 'hooks/'],
   [/^commands\//, 'commands/'],
   [/^agents\//, 'agents/'],
   [/^output-styles\//, 'output-styles/'],
@@ -62,7 +67,7 @@ const MCP_URL = 'https://unilink.us/mcp';
 // inside object a, `plugins[].x` is key x of each marketplace entry, and mcpServers is checked
 // whole below. Anything else fails, so a new key is added here, in review.
 const MANIFEST_KEYS = {
-  '.claude-plugin/plugin.json': [
+  'skills/.claude-plugin/plugin.json': [
     'name', 'displayName', 'version', 'description', 'author.name', 'author.url', 'homepage',
     'privacyPolicyUrl', 'license', 'keywords', 'skills', 'mcpServers',
   ],
@@ -85,13 +90,20 @@ const MANIFEST_KEYS = {
   ],
   '.grok-plugin/plugin.json': ['name', 'version', 'description', 'author.name', 'author.url', 'homepage', 'license', 'keywords', 'skills'],
 };
-// A marketplace lists exactly one plugin: this repo's root, in that marketplace's own syntax.
+// A marketplace lists exactly one plugin, this repo, in that marketplace's own syntax: Claude
+// installs the skills/ folder, Codex the repo root.
 const ROOT_SOURCE = {
-  '.claude-plugin/marketplace.json': './',
+  '.claude-plugin/marketplace.json': './skills',
   '.agents/plugins/marketplace.json': { source: 'local', path: './' },
 };
-// Every plugin manifest names this skills folder, and only this one.
-const SKILLS_DIR = './skills/';
+// Every plugin manifest names the skills folder, and only that one: ./skills/ from the repo root,
+// and ./ from the Claude manifest, which lives inside skills/.
+const SKILLS_DIR = {
+  'skills/.claude-plugin/plugin.json': './',
+  '.codex-plugin/plugin.json': './skills/',
+  '.cursor-plugin/plugin.json': './skills/',
+  '.grok-plugin/plugin.json': './skills/',
+};
 // Invisible characters a model still reads: every format character (Cf: zero-width, BOM, soft
 // hyphen, invisible operators, bidi controls, Tag block) and every Default_Ignorable_Code_Point
 // (variation selectors, fillers, combining grapheme joiner). No exceptions: an emoji ZWJ sequence
@@ -296,8 +308,7 @@ function manifestFields(path, text, json) {
   let from = 0;
   if (path.endsWith('marketplace.json')) {
     const plugins = Array.isArray(json.plugins) ? json.plugins : [];
-    const isRoot = (p) => p.source === './' || (p.source && p.source.path === './');
-    obj = plugins.find(isRoot) || plugins[0];
+    obj = plugins.find((p) => isDeepStrictEqual(p?.source, ROOT_SOURCE[path])) || plugins[0];
     if (!obj) return null;
     from = Math.max(0, text.indexOf('"plugins"'));
   }
@@ -370,10 +381,10 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
       if (!Array.isArray(json.plugins) || json.plugins.length !== 1) {
         err(path, keyLine(text, 'plugins'), 'a marketplace here lists exactly one plugin, this repo');
       } else if (!isDeepStrictEqual(json.plugins[0]?.source, ROOT_SOURCE[path])) {
-        err(path, keyLine(text, 'source', pluginsAt), `plugin source must be ${want} (this repo's root)`);
+        err(path, keyLine(text, 'source', pluginsAt), `plugin source must be ${want}`);
       }
-    } else if (json.skills !== SKILLS_DIR) {
-      err(path, keyLine(text, 'skills'), `"skills" must be "${SKILLS_DIR}"`);
+    } else if (json.skills !== SKILLS_DIR[path]) {
+      err(path, keyLine(text, 'skills'), `"skills" must be "${SKILLS_DIR[path]}"`);
     }
     const plugins = path.endsWith('marketplace.json') ? (Array.isArray(json.plugins) ? json.plugins : []) : [json];
     for (const plugin of plugins.filter((p) => p && typeof p === 'object')) {
@@ -411,17 +422,26 @@ export async function check({ root, fetch: fetchImpl = globalThis.fetch, event =
 
   // Paths: only what ALLOWED_PATHS lists may be in the repo.
   for (const rel of repoPaths(root, tree).sort()) {
+    // Before the allowlist: skills/agents/x.md fits the skill pattern but is an agent to Claude Code.
+    const inner = rel.startsWith(CLAUDE_ROOT) ? rel.slice(CLAUDE_ROOT.length) : null;
+    const claudePart = inner !== null && PLUGIN_PARTS.find(([re]) => re.test(inner));
+    if (claudePart) {
+      err(rel, 1, `${CLAUDE_ROOT}${claudePart[1]} is a plugin part Claude Code loads from the plugin root (${CLAUDE_ROOT}); not allowed in this repo`);
+      continue;
+    }
     if (ALLOWED_PATHS.some((a) => (typeof a === 'string' ? a === rel : a.test(rel)))) continue;
     const part = PLUGIN_PARTS.find(([re]) => re.test(rel));
     if (part) err(rel, 1, `${part[1]} is a plugin part Claude Code loads from the plugin root; not allowed in this repo`);
     else err(rel, 1, 'path is not in ALLOWED_PATHS (scripts/check.mjs)');
   }
 
-  // Skills. A symlinked folder counts as a skill, is reported above, and is not read.
+  // Skills: every folder under skills/ except .claude-plugin, the Claude manifest's folder; any
+  // other hidden folder is read as a skill and fails. A symlinked folder counts as a skill, is
+  // reported above, and is not read.
   const skillsDir = join(root, 'skills');
   const skillNames = existsSync(skillsDir)
     ? readdirSync(skillsDir, { withFileTypes: true })
-        .filter((d) => d.isDirectory() || d.isSymbolicLink())
+        .filter((d) => (d.isDirectory() || d.isSymbolicLink()) && d.name !== '.claude-plugin')
         .map((d) => d.name)
         .sort()
     : [];

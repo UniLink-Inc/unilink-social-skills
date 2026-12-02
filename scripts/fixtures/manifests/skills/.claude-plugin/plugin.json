@@ -3,5 +3,5 @@
   "version": "1.0.0",
   "description": "Fixture plugin.",
   "homepage": "https://github.com/example-org/fixture-repo",
-  "skills": "./skills/"
+  "skills": "./"
 }

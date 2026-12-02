@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "unilink",
-      "source": "./",
+      "source": "./skills",
       "description": "Write, grade and repurpose social posts in your own AI agent for free, then schedule or publish them through your UniLink account. Sign in with UniLink; no API key needed.",
       "category": "productivity",
       "keywords": ["social-media", "scheduling", "content", "mcp", "claude-code", "unilink"]

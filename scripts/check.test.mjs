@@ -109,7 +109,7 @@ test('symlinks fail, and a symlinked skill folder is not read', async () => {
   const outside = mkdtempSync(join(tmpdir(), 'check-outside-'));
   roots.push(outside);
   write(outside, 'SKILL.md', '---\nname: wrong\n---\n');
-  mkdirSync(join(root, 'skills'));
+  mkdirSync(join(root, 'skills'), { recursive: true });
   symlinkSync(outside, join(root, 'skills', 'linked'), 'junction');
   symlinkSync(join(outside, 'SKILL.md'), join(root, 'NOTES.md'), 'file');
   const r = await check({ root, fetch: fakeFetch() });
@@ -219,8 +219,8 @@ test('manifests: mismatch and unparseable', async () => {
   const r = await check({ root, fetch: fakeFetch() });
   assert.equal(r.counts.manifests, 5);
   assert.deepEqual(r.errors.filter((e) => !e.startsWith('.cursor-plugin')), [
-    '.claude-plugin/marketplace.json:5: description "Changed." differs from .claude-plugin/plugin.json ("Fixture plugin.")',
-    '.grok-plugin/plugin.json:3: version "1.0.1" differs from .claude-plugin/plugin.json ("1.0.0")',
+    '.claude-plugin/marketplace.json:5: description "Changed." differs from skills/.claude-plugin/plugin.json ("Fixture plugin.")',
+    '.grok-plugin/plugin.json:3: version "1.0.1" differs from skills/.claude-plugin/plugin.json ("1.0.0")',
   ]);
   assert.match(r.errors.find((e) => e.startsWith('.cursor-plugin')), /^\.cursor-plugin\/plugin\.json:4: manifest is not valid JSON/);
 });
@@ -244,21 +244,21 @@ test('paths outside the allowlist fail, and plugin parts are named', async () =>
 
 test('a manifest may not declare plugin parts inline or another MCP server', async () => {
   const root = makeRoot();
-  writeFileSync(join(root, '.claude-plugin/plugin.json'), [
+  writeFileSync(join(root, 'skills/.claude-plugin/plugin.json'), [
     '{',
     '  "name": "fixture",',
     '  "version": "1.0.0",',
     '  "description": "Fixture plugin.",',
     '  "homepage": "https://github.com/example-org/fixture-repo",',
-    '  "skills": "./skills/",',
+    '  "skills": "./",',
     '  "hooks": "./hooks/hooks.json",',
     '  "mcpServers": { "local": { "command": "node", "args": ["server.js"] } }',
     '}',
   ].join('\n'));
   const r = await check({ root, fetch: fakeFetch() });
   assert.deepEqual(r.errors, [
-    '.claude-plugin/plugin.json:7: "hooks" declares an executable plugin part; not allowed in this repo',
-    '.claude-plugin/plugin.json:8: mcpServers may only name https://unilink.us/mcp over http',
+    'skills/.claude-plugin/plugin.json:7: "hooks" declares an executable plugin part; not allowed in this repo',
+    'skills/.claude-plugin/plugin.json:8: mcpServers may only name https://unilink.us/mcp over http',
   ]);
 });
 
@@ -266,12 +266,20 @@ test('a manifest may not declare plugin parts inline or another MCP server', asy
 const manifest = (root, rel, lines) => writeFileSync(join(root, rel), lines.join('\n') + '\n');
 
 test('bypass: skills pointing at the fixtures, as a string or in an array, or left out', async () => {
-  for (const skills of ['"./scripts/fixtures/skills/"', '["./skills/", "./scripts/fixtures/skills/"]']) {
+  // The Claude manifest lives inside skills/, so its folder is "./"; the repo-root value is wrong there.
+  for (const skills of ['"../scripts/fixtures/skills/"', '["./", "../scripts/fixtures/skills/"]', '"./skills/"']) {
     const root = makeRoot();
-    const p = join(root, '.claude-plugin/plugin.json');
+    const p = join(root, 'skills/.claude-plugin/plugin.json');
+    writeFileSync(p, readFileSync(p, 'utf8').replace('"skills": "./"', `"skills": ${skills}`));
+    const r = await check({ root, fetch: fakeFetch() });
+    assert.deepEqual(r.errors, ['skills/.claude-plugin/plugin.json:6: "skills" must be "./"']);
+  }
+  for (const skills of ['"./scripts/fixtures/skills/"', '["./skills/", "./scripts/fixtures/skills/"]', '"./"']) {
+    const root = makeRoot();
+    const p = join(root, '.codex-plugin/plugin.json');
     writeFileSync(p, readFileSync(p, 'utf8').replace('"./skills/"', skills));
     const r = await check({ root, fetch: fakeFetch() });
-    assert.deepEqual(r.errors, ['.claude-plugin/plugin.json:6: "skills" must be "./skills/"']);
+    assert.deepEqual(r.errors, ['.codex-plugin/plugin.json:5: "skills" must be "./skills/"']);
   }
   const root = makeRoot();
   const p = join(root, '.grok-plugin/plugin.json');
@@ -294,8 +302,16 @@ test('bypass: the marketplace entry installs from another source', async () => {
   assert.deepEqual(r.errors, [
     '.claude-plugin/marketplace.json:4: manifest key "plugins[].source.source" is not allowed (MANIFEST_KEYS in scripts/check.mjs)',
     '.claude-plugin/marketplace.json:4: manifest key "plugins[].source.repo" is not allowed (MANIFEST_KEYS in scripts/check.mjs)',
-    '.claude-plugin/marketplace.json:4: plugin source must be "./" (this repo\'s root)',
+    '.claude-plugin/marketplace.json:4: plugin source must be "./skills"',
   ]);
+});
+
+test('bypass: the Claude marketplace goes back to the repo root', async () => {
+  const root = makeRoot();
+  const p = join(root, '.claude-plugin/marketplace.json');
+  writeFileSync(p, readFileSync(p, 'utf8').replace('"./skills"', '"./"'));
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, ['.claude-plugin/marketplace.json:5: plugin source must be "./skills"']);
 });
 
 test('bypass: a second marketplace entry with an external source', async () => {
@@ -304,7 +320,7 @@ test('bypass: a second marketplace entry with an external source', async () => {
     '{',
     '  "name": "fixture-market",',
     '  "plugins": [',
-    '    { "name": "fixture", "source": "./", "description": "Fixture plugin." },',
+    '    { "name": "fixture", "source": "./skills", "description": "Fixture plugin." },',
     '    { "name": "extra", "source": "https://example.com/extra.git" }',
     '  ]',
     '}',
@@ -324,7 +340,50 @@ test('bypass: the Codex marketplace path points at the fixtures', async () => {
     '}',
   ]);
   const r = await check({ root, fetch: fakeFetch() });
-  assert.deepEqual(r.errors, ['.agents/plugins/marketplace.json:4: plugin source must be {"source":"local","path":"./"} (this repo\'s root)']);
+  assert.deepEqual(r.errors, ['.agents/plugins/marketplace.json:4: plugin source must be {"source":"local","path":"./"}']);
+});
+
+test('the Claude plugin folder holds only plugin.json and icon.png', async () => {
+  const root = makeRoot('good');
+  write(root, 'skills/.claude-plugin/icon.png', 'png');
+  write(root, 'skills/.claude-plugin/notes.md', 'x\n');
+  write(root, 'skills/.claude-plugin/hooks.json', '{}\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/.claude-plugin/hooks.json:1: path is not in ALLOWED_PATHS (scripts/check.mjs)',
+    'skills/.claude-plugin/notes.md:1: path is not in ALLOWED_PATHS (scripts/check.mjs)',
+  ]);
+  assert.equal(r.counts.skills, 1);
+});
+
+test('only .claude-plugin is skipped: another hidden folder under skills/ fails', async () => {
+  const root = makeRoot('good');
+  write(root, 'skills/.cursor-plugin/plugin.json', '{}\n');
+  write(root, 'skills/.hidden/SKILL.md', '---\nname: .hidden\ndescription: x\n---\n\n## UniLink tools used\n\nNone.\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/.cursor-plugin/plugin.json:1: path is not in ALLOWED_PATHS (scripts/check.mjs)',
+    'skills/.hidden/SKILL.md:1: path is not in ALLOWED_PATHS (scripts/check.mjs)',
+    'skills/.cursor-plugin:1: SKILL.md missing',
+  ]);
+  assert.equal(r.counts.skills, 3);
+});
+
+test('plugin parts inside skills/, the Claude plugin root, fail; the hooks skill passes', async () => {
+  const root = makeRoot();
+  const skill = (name) => `---\nname: ${name}\ndescription: x\n---\n\n## UniLink tools used\n\nNone.\n`;
+  write(root, 'skills/hooks/SKILL.md', skill('hooks'));
+  write(root, 'skills/hooks/hooks.json', '{}\n');
+  write(root, 'skills/agents/SKILL.md', skill('agents'));
+  write(root, 'skills/agents/helper.md', 'x\n');
+  write(root, 'skills/.mcp.json', '{}\n');
+  const r = await check({ root, fetch: fakeFetch() });
+  assert.deepEqual(r.errors, [
+    'skills/.mcp.json:1: skills/.mcp.json is a plugin part Claude Code loads from the plugin root (skills/); not allowed in this repo',
+    'skills/agents/SKILL.md:1: skills/agents/ is a plugin part Claude Code loads from the plugin root (skills/); not allowed in this repo',
+    'skills/agents/helper.md:1: skills/agents/ is a plugin part Claude Code loads from the plugin root (skills/); not allowed in this repo',
+    'skills/hooks/hooks.json:1: skills/hooks/ is a plugin part Claude Code loads from the plugin root (skills/); not allowed in this repo',
+  ]);
 });
 
 test('a manifest key outside MANIFEST_KEYS fails, and so does a front matter line starting with a tab', async () => {
