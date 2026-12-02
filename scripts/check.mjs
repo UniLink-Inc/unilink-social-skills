@@ -45,20 +45,22 @@ const ALLOWED_PATHS = [
   'scripts/check.test.mjs',
   'skills/.claude-plugin/icon.png',
   /^assets\/[\w.-]+\.(gif|png)$/,
-  /^(scripts\/fixtures\/)?skills\/[\w-]+\/[\w.-]+\.md$/,
+  // Skill folder names are lowercase: on a case-insensitive disk skills/Agents/ loads as agents/.
+  /^(scripts\/fixtures\/)?skills\/[a-z0-9-]+\/[\w.-]+\.md$/,
 ];
 // Parts Claude Code loads from a plugin root and runs or obeys: named in the error. Checked at the
-// repo root and inside skills/, the Claude plugin root. skills/hooks/SKILL.md is the hooks skill,
-// not a hook file (Claude Code reads hooks/hooks.json), so that one path is left to the skill checks.
+// repo root and inside skills/, the Claude plugin root, ignoring case (Windows and macOS disks load
+// Agents/ as agents/). skills/hooks/SKILL.md is the hooks skill, not a hook file (Claude Code reads
+// hooks/hooks.json), so that one path is left to the skill checks.
 const CLAUDE_ROOT = 'skills/';
 const PLUGIN_PARTS = [
-  [/^hooks\/(?!SKILL\.md$)/, 'hooks/'],
-  [/^commands\//, 'commands/'],
-  [/^agents\//, 'agents/'],
-  [/^output-styles\//, 'output-styles/'],
-  [/^\.mcp\.json$/, '.mcp.json'],
-  [/^\.lsp\.json$/, '.lsp.json'],
-  [/^settings[^/]*\.json$/, 'settings*.json'],
+  [/^hooks\/(?!SKILL\.md$)/i, 'hooks/'],
+  [/^commands\//i, 'commands/'],
+  [/^agents\//i, 'agents/'],
+  [/^output-styles\//i, 'output-styles/'],
+  [/^\.mcp\.json$/i, '.mcp.json'],
+  [/^\.lsp\.json$/i, '.lsp.json'],
+  [/^settings[^/]*\.json$/i, 'settings*.json'],
 ];
 // The same parts declared inline in a manifest: named in the error. mcpServers may only name the UniLink server.
 const PLUGIN_PART_KEYS = ['hooks', 'commands', 'agents', 'outputStyles', 'lspServers'];
