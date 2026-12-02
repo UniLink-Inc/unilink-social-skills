@@ -42,7 +42,7 @@ The plugin brings the skills and the UniLink server together. To sign in, run `/
 ### claude.ai and Claude Desktop
 
 1. Go to Settings, then Connectors, then Add custom connector. Paste `https://unilink.us/mcp`, sign in to UniLink and click Allow.
-2. Download the skill zips from this repo's [Releases](https://github.com/UniLink-Inc/unilink-social-skills/releases) page (after the first release) and upload each one in Settings, then Skills.
+2. Download the skill zips from this repo's [Releases](https://github.com/UniLink-Inc/unilink-social-skills/releases) page and upload each one in Settings, then Skills.
 
 claude.ai can't save files to your computer, so your brand brief and saved posts come back as text. Keep them in a Project.
 
