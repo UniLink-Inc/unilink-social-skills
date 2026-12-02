@@ -29,10 +29,10 @@ For each post you need: the exact text, the platforms, the time, and any media.
 
 - **Text:** the finished post from this conversation, or what the user pasted. If there is none, offer post-writer and stop here.
 - **Platforms:** the ones the user named. UniLink posts to `facebook`, `instagram`, `twitter` (X), `linkedin`, `telegram`, `pinterest`, `threads`, `discord` and `youtube`. Any other platform is not available here: keep that post for the fallback file (step 7).
-- **Time:** "now", or a date and time. For a time, you need the user's time zone; ask once if you do not know it. Convert to UTC. A time already past is not schedulable: ask for a new one.
+- **Time:** "now", a date and time, or "the next free slot". For a time, you need the user's time zone; ask once if you do not know it. Convert to UTC. A time already past is not schedulable: ask for a new one. The next free slot is the profile's next free posting slot: UniLink picks the time when the post is sent and the result shows it. Offer it when the user has no time in mind; do not choose it for them.
 - **Media:** public `https://` URLs only, at most 10 per post. A file on the user's computer cannot be attached; ask for a public link or post without it. URLs ending in `.mp4`, `.mov`, `.avi` or `.webm` go out as video, anything else as an image.
 
-Done when every post has text, platforms and a time or "now".
+Done when every post has text, platforms and a time, "now" or "the next free slot".
 
 ### 2. Check the connection and the accounts
 
@@ -96,7 +96,7 @@ Profile: @username
 Schedule these 2 posts? (yes / edit / no)
 ```
 
-For "now", the time line reads "Publish now". Show each post's text exactly as it will be sent, never a summary.
+For "now", the time line reads "Publish now". For the next free slot, it reads "Next free slot (UniLink picks the time)". Show each post's text exactly as it will be sent, never a summary.
 
 - **yes:** go to step 5.
 - **edit:** make the change, run step 3 again for the changed post, and show the whole batch again.
@@ -107,6 +107,7 @@ For "now", the time line reads "Publish now". Show each post's text exactly as i
 For each post, in order:
 
 - With a time: call `schedule_social_post` with `profileId`, `content`, `platforms`, `scheduleAt` (ISO 8601 in UTC, for example `2026-12-02T07:00:00Z`), and `mediaUrls` and `title` when there are any.
+- For the next free slot: call `schedule_social_post` with the same arguments, but `useNextFreeSlot` set to `true` instead of `scheduleAt`. The result names the time it chose.
 - For "now": call `publish_to_social` with the same arguments minus `scheduleAt`.
 
 Wait at least 15 seconds before the next posting call. Read each result before sending the next one: it gives the `Campaign ID` and, per platform, SUCCESS, FAILED (with the reason) or SKIPPED. An error goes to step 6 before anything else is sent.
@@ -124,7 +125,7 @@ A failed call returns JSON with `errorCode`, `message` and `retryable`, and some
 - **`NOT_CONNECTED`:** none of the post's platforms is connected, and this post was not sent. Give the link `https://unilink.us/social-planner/integrations` and go on with the next post. Keep this post back: at the end of the batch it is written to the fallback file (step 7) with the reason "not connected".
 - **`INVALID_ARGUMENT`:** nothing was sent. Show the message and the `field`, fix the post (for example a time in the past, a media URL that is not public https), and confirm that post again (step 4) before sending it.
 - **`NOT_FOUND`:** the profile or campaign is not on this account. Call `get_account_info` again and ask which profile to use. Another profile is a change to the batch: show the remaining posts again with the new profile (step 4) and send nothing until the user gives a new yes.
-- **`INTERNAL`, `UNAVAILABLE`, `BUSY`, `RATE_LIMITED`, a timeout or no answer:** the post may exist. Do not send it again. First call `list_smm_campaigns` with the `profileId` and `take` 5, and look for a campaign created in the last few minutes with this post's title (UniLink uses the opening of the text when no title was sent), platforms and time.
+- **`INTERNAL`, `UNAVAILABLE`, `BUSY`, `RATE_LIMITED`, a timeout or no answer:** the post may exist. Do not send it again. First call `list_smm_campaigns` with the `profileId` and `take` 5, and look for a campaign created in the last few minutes with this post's title (UniLink uses the opening of the text when no title was sent), platforms and time. For a post sent to the next free slot, match on title and platforms only: you do not know the time UniLink picked.
   - Found: report its ID and status (`get_campaign_details` gives the per-platform status) and continue with the next post.
   - Not found: tell the user this post is not found yet and ask "Send it again? (yes / no)". Only a yes sends it again.
   - After a timeout, a `LIMIT_REACHED` saying another post is still being published means the timed-out call is still running. Do not send again. Wait 60 seconds, or `retryAfterSeconds` when given, and call `list_smm_campaigns` again. Found: handle it as above. Still not found: stop sending, quote the message and save what remains to the fallback file.
@@ -172,7 +173,7 @@ After the last call, show one table with a row per post and platform:
 | 1 | LinkedIn | Tue 2 Dec, 09:00 (07:00 UTC) | scheduled | 48213 |
 | 1 | X | Tue 2 Dec, 09:00 (07:00 UTC) | FAILED: <reason> | 48213 |
 
-Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent".
+For a post sent to the next free slot, Time is the time from the result, in the user's time zone when you know it, and in UTC. Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent".
 
 Then one line: "To move or cancel a scheduled post, just ask." A post that already went out cannot be cancelled here. Never try to undo a post by publishing another one.
 
@@ -187,13 +188,14 @@ Without the UniLink tools (free mode, or the sign-in is not finished), this skil
 Only a post that is still waiting to go out can be cancelled or moved. Cancelling sends nothing: the post goes back to a draft, which the user can edit and schedule again in the UniLink Dashboard. To change a scheduled post's text, cancel it, then edit the draft there.
 
 1. **Find the post.** Get the `profileId` as in step 2.1. Call `list_smm_campaigns` with that `profileId` and `status` `scheduled`, and find the post the user means. While the result ends with `"hasMore":true` and the post is not found yet, call again with `skip` set to `nextSkip`. If more than one could match, list them (title, platforms, time) and ask which. If it is not in any page, it is not scheduled any more: say so and offer to check whether it went out. Take `campaignId` only from this result.
-2. **For a move, get the new time.** Same rules as the time in step 1: the user's time zone, converted to UTC, in the future.
+2. **For a move, get the new time.** Same rules as the time in step 1: the user's time zone, converted to UTC, in the future. The user can also ask for the next free slot.
 3. **Confirm.** Show the post's title or opening, its platforms and its current time, then ask:
    - Cancel: "Cancel this post? It won't go out and goes back to your drafts. If it repeats, it stops repeating. (yes / no)"
    - Move: "Move this post from Tue 2 Dec, 09:00 to Fri 5 Dec, 09:00 Europe/Kyiv (07:00 UTC)? (yes / no)"
+   - Move to the next free slot: "Move this post from Tue 2 Dec, 09:00 to your next free posting slot? UniLink picks the time and I'll tell you what it is. (yes / no)"
 
    Only a clear yes counts, and it covers only the posts shown. Several posts can share one confirmation when you list each of them.
-4. **Send, one call at a time.** Cancel: call `cancel_scheduled_post` with `profileId` and `campaignId`. Move: call `reschedule_social_post` with `profileId`, `campaignId` and `scheduleAt` (ISO 8601 in UTC).
+4. **Send, one call at a time.** Cancel: call `cancel_scheduled_post` with `profileId` and `campaignId`. Move: call `reschedule_social_post` with `profileId`, `campaignId` and `scheduleAt` (ISO 8601 in UTC), or with `useNextFreeSlot` set to `true` instead of `scheduleAt`.
 5. **Report.** The result ends with a line `campaignId=… status=draft` for a cancel, or `campaignId=… status=scheduled scheduledAt=…` for a move. Give the new time in the user's time zone and in UTC.
 
 Errors: quote `message` word for word and do not retry.

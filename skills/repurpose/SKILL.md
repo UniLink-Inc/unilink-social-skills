@@ -84,7 +84,7 @@ Read aloud, each script runs under 45 seconds (in English, about 100 words). Add
 
 ### 7. Offer to schedule
 
-End with: "Schedule these, one a day? Tell me the start day, the time of day and your timezone." On yes, hand the posts in day order, each with its platform and a time (the chosen time of day, one day apart from the start day, in the user's timezone), to the schedule skill.
+End with: "Schedule these, one a day? Tell me the start day, the time of day and your timezone, or say "free slots" to put each in your next free UniLink posting slot." On a day and time, hand the posts in day order, each with its platform and a time (the chosen time of day, one day apart from the start day, in the user's timezone), to the schedule skill. On "free slots", hand them in day order with the time "the next free slot"; UniLink picks each time when the post is sent. Offer "free slots" only when the UniLink tools (from a server named `unilink`) are available. Without them, leave that part out of the question: the posts will go to `posts-ready.md`, where there is no slot.
 
 ## Output format
 
@@ -107,7 +107,7 @@ Attach: <media> (omit when the platform needs none)
 <the fewer-posts line, when the week holds fewer than 7>
 <the video-script offer, or the two scripts>
 
-Schedule these, one a day? Tell me the start day, the time of day and your timezone.
+Schedule these, one a day? Tell me the start day, the time of day and your timezone<, or say "free slots" to put each in your next free UniLink posting slot: only when UniLink is connected>.
 ````
 
 ## UniLink tools used
