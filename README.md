@@ -4,7 +4,7 @@ Write, grade and repurpose social posts in your own AI agent, for free and with 
 
 Seven skills for Claude, Cursor, Codex, Grok and other agents. They are plain Markdown files, so installing them runs no code on your computer.
 
-![Claude Code writes an Instagram post, scores it, and with no UniLink account connected saves it to posts-ready.md instead of scheduling it, then shows the paid-plan signup link](assets/demo.gif)
+![Claude Code writes an Instagram post, scores it, and with no UniLink account connected saves it to posts-ready.md instead of scheduling it, then shows the link to sign up for UniLink](assets/demo.gif)
 
 ## Quick start
 
@@ -42,7 +42,7 @@ The plugin brings the skills and the UniLink server together. To sign in, run `/
 ### claude.ai and Claude Desktop
 
 1. Go to Settings, then Connectors, then Add custom connector. Paste `https://unilink.us/mcp`, sign in to UniLink and click Allow.
-2. Download the skill zips from this repo's [Releases](https://github.com/UniLink-Inc/unilink-social-skills/releases) page (after the first release) and upload each one in Settings, then Skills.
+2. Download the skill zips from this repo's [Releases](https://github.com/UniLink-Inc/unilink-social-skills/releases) page and upload each one in Settings, then Skills.
 
 claude.ai can't save files to your computer, so your brand brief and saved posts come back as text. Keep them in a Project.
 
@@ -100,7 +100,7 @@ Clone this repo and open it in your agent. Agents that read `AGENTS.md` get the 
 
 ## What needs UniLink
 
-Only scheduling and publishing. The `schedule` skill is the one skill that posts or changes anything in UniLink, and it needs a UniLink account on a paid plan: [sign up](https://unilink.us/signup?s=agent-github-skills).
+Only scheduling and publishing. The `schedule` skill is the one skill that posts or changes anything in UniLink. A free UniLink account posts 5 times a month from your agent, with no card: [sign up](https://unilink.us/signup?s=agent-github-skills). For more, [UniLink Social](https://unil.ink/social-planner-tool#pricing) starts at $19 a month. On every plan, one social account takes at most 50 posts a day from your agent.
 
 The other skills work without an account. If you aren't connected, or UniLink refuses because of your plan or a limit, `schedule` saves your posts to `posts-ready.md` (or gives you a block to copy) and tells you why.
 
