@@ -180,7 +180,7 @@ After the last call, show one table with a row per post and platform:
 | 1 | LinkedIn | Tue 2 Dec, 09:00 (07:00 UTC) | scheduled | 48213 |
 | 1 | X | Tue 2 Dec, 09:00 (07:00 UTC) | FAILED: <reason> | 48213 |
 
-For a post sent to the next free slot, Time is the time from the result, in the user's time zone when you know it, and in UTC. Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent".
+For a post sent to the next free slot, Time is the time from the result, in the user's time zone when you know it, and in UTC. Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent". A post still held after the repeat call, or one the person decided not to approve, gets "waiting for approval"; a post the owner rejected gets "rejected by the owner".
 
 Then one line: "To move or cancel a scheduled post, just ask." A post that already went out cannot be cancelled here. Never try to undo a post by publishing another one.
 
