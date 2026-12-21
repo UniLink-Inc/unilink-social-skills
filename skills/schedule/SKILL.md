@@ -134,6 +134,8 @@ A failed call returns JSON with `errorCode`, `message` and `retryable`, and some
   - Found: report its ID and status (`get_campaign_details` gives the per-platform status) and continue with the next post.
   - Not found: tell the user this post is not found yet and ask "Send it again? (yes / no)". Only a yes sends it again.
   - After a timeout, a `LIMIT_REACHED` saying another post is still being published means the timed-out call is still running. Do not send again. Wait 60 seconds, or `retryAfterSeconds` when given, and call `list_smm_campaigns` again. Found: handle it as above. Still not found: stop sending, quote the message and save what remains to the fallback file.
+- **`APPROVAL_REQUIRED`:** not a failure. UniLink asks the account owner before this app posts, so the post waits for their approval and was not sent. Do not write it to the fallback file. Quote the message, give the person the link from it, and wait until they say it is approved. Then send the same call once more with exactly the same arguments: any change asks for a new approval. If that call returns `APPROVAL_REQUIRED` again, stop sending: quote the message, tell the person this post is still waiting for approval, and save the posts not yet sent (not this one) to the fallback file. If the person decides not to approve it, do not send it again; go on with the next post.
+- **`APPROVAL_REJECTED`:** the owner rejected this post in UniLink, and it was not sent. Do not send it again. Quote the message, mark the post "rejected by the owner" in the report, and go on with the next post.
 - **Any other error** (`NOT_ALLOWED`, `LOAD_FAILED`, a code not listed here, or a protocol error instead of a tool result): do not retry. Stop sending and quote the message. In the report, mark this post with the error and tell the user to ask whether it went out (see "Checking a post later") before posting it by hand. Save the posts not yet sent to the fallback file (step 7).
 
 These are the only retries. Never retry any other way, and never retry more than once.
@@ -178,7 +180,7 @@ After the last call, show one table with a row per post and platform:
 | 1 | LinkedIn | Tue 2 Dec, 09:00 (07:00 UTC) | scheduled | 48213 |
 | 1 | X | Tue 2 Dec, 09:00 (07:00 UTC) | FAILED: <reason> | 48213 |
 
-For a post sent to the next free slot, Time is the time from the result, in the user's time zone when you know it, and in UTC. Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent".
+For a post sent to the next free slot, Time is the time from the result, in the user's time zone when you know it, and in UTC. Status is what UniLink returned: scheduled, published (with the link when given), FAILED with its reason, or SKIPPED. For Instagram, SUCCESS means accepted and still processing, not yet live; say so. Posts saved to the fallback file get a row with status "saved, not sent". A post still held after the repeat call, or one the person decided not to approve, gets "waiting for approval"; a post the owner rejected gets "rejected by the owner".
 
 Then one line: "To move or cancel a scheduled post, just ask." A post that already went out cannot be cancelled here. Never try to undo a post by publishing another one.
 
@@ -203,7 +205,7 @@ Only a post that is still waiting to go out can be cancelled or moved. Cancellin
 4. **Send, one call at a time.** Cancel: call `cancel_scheduled_post` with `profileId` and `campaignId`. Move: call `reschedule_social_post` with `profileId`, `campaignId` and `scheduleAt` (ISO 8601 in UTC), or with `useNextFreeSlot` set to `true` instead of `scheduleAt`.
 5. **Report.** The result ends with a line `campaignId=… status=draft` for a cancel, or `campaignId=… status=scheduled scheduledAt=…` for a move. Give the new time in the user's time zone and in UTC.
 
-Errors: quote `message` word for word and do not retry.
+Errors: quote `message` word for word and do not retry, except for `APPROVAL_REQUIRED` and `APPROVAL_REJECTED`: handle those as in step 6 above.
 
 - **`BUSY`:** the post is being published right now. Nothing changed. Offer to check in a minute whether it went out.
 - A post that repeats cannot be moved here. The message says so; the user changes it in the UniLink Dashboard.
